@@ -6,11 +6,10 @@ from pathlib import Path
 
 import streamlit as st
 
-from WorkflowHub.apps.amplicon_flow.core.paths import get_paths, sanitize_run_name
+from WorkflowHub.apps.amplicon_flow.core.paths import get_paths
 from WorkflowHub.apps.amplicon_flow.core.results import (
     clear_all_results,
     delete_cleanable_runs,
-    discover_result_directories,
     export_curated_results_zip,
     get_static_report_url,
     list_cleanable_runs,
@@ -19,6 +18,7 @@ from WorkflowHub.apps.amplicon_flow.core.results import (
 from WorkflowHub.apps.amplicon_flow.core.runner import get_active_run
 from WorkflowHub.apps.amplicon_flow.views.ui_helpers import render_page_header, render_save_as_button
 from WorkflowHub.common.formatters import format_mtime, format_size
+from WorkflowHub.common.paths import discover_result_directories, sanitize_run_name
 
 
 def _render_storage_cleanup() -> None:

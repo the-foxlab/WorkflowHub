@@ -12,12 +12,12 @@ from pathlib import Path
 from WorkflowHub.apps.amplicon_flow.core.results import (
     clear_all_results,
     delete_cleanable_runs,
-    discover_result_directories,
     export_curated_results_zip,
     get_static_report_url,
     list_cleanable_runs,
     list_run_deliverables,
 )
+from WorkflowHub.common.paths import discover_result_directories
 
 
 class TestResults(unittest.TestCase):

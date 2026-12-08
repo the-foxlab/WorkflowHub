@@ -10,15 +10,11 @@ from typing import Any
 import pandas as pd
 import streamlit as st
 
-from WorkflowHub.apps.amplicon_flow.core.paths import (
-    display_run_name,
-    get_paths,
-    make_run_id,
-    sanitize_run_name,
-)
+from WorkflowHub.apps.amplicon_flow.core.paths import get_paths, make_run_id
 from WorkflowHub.apps.amplicon_flow.core.runner import get_active_run, parse_snakemake_progress
 from WorkflowHub.common.assets import SAVE_AS_TEMPLATE_PATH
 from WorkflowHub.common.formatters import format_elapsed
+from WorkflowHub.common.paths import display_run_name, sanitize_run_name
 from WorkflowHub.common.ui import render_page_header as _render_shared_header
 
 

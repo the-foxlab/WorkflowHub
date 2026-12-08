@@ -1,9 +1,4 @@
-"""Configurable workspace paths and run-naming helpers for AmpliconFlow.
-
-Paths default to the standard CVG_Amplicon_Flow layout and can be overridden at
-startup via CLI arguments (after `--` in `streamlit run`), environment variables
-(`CVG_*`), or a YAML file (`--project-config` / `CVG_PROJECT_CONFIG`).
-"""
+"""Configurable workspace paths and run-ID helpers for AmpliconFlow."""
 
 from __future__ import annotations
 
@@ -15,51 +10,33 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
-import yaml
-
-from WorkflowHub.common.io import sanitize_slug, write_json_atomic
+from WorkflowHub.common.paths import (
+    UI_DIR,
+    build_workspace_paths,
+    configure_workspace_paths,
+    display_run_name,
+    load_project_yaml,
+    resolve_opt,
+    sanitize_run_name,
+)
 
 AMPLICON_FLOW_DIR = Path(__file__).resolve().parents[1]
-UI_DIR = Path(__file__).resolve().parents[3]
-DEFAULT_WORKSPACE_ROOT = Path(__file__).resolve().parents[4]
-
 VALID_SAMPLE_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
-RUN_ID_SUFFIX_RE = re.compile(r"__\d{8}_\d{6}(?:_\d+)?$")
 
-# (field_name, cli_flag, env_var, yaml_key)
 _PATH_OPTION_SPECS: tuple[tuple[str, str, str, str], ...] = (
     ("snakefile", "--snakefile", "CVG_SNAKEFILE", "snakefile"),
     ("workflow_config", "--workflow-config", "CVG_WORKFLOW_CONFIG", "workflow_config"),
-    ("input_dir", "--input-dir", "CVG_INPUT_DIR", "input_dir"),
     ("fastq_dir", "--fastq-dir", "CVG_FASTQ_DIR", "fastq_dir"),
-    ("ref_dir", "--ref-dir", "CVG_REF_DIR", "ref_dir"),
     ("bed_dir", "--bed-dir", "CVG_BED_DIR", "bed_dir"),
     ("respro_dir", "--respro-dir", "CVG_RESPRO_DIR", "respro_dir"),
     ("sample_sheets_dir", "--sample-sheets-dir", "CVG_SAMPLE_SHEETS_DIR", "sample_sheets_dir"),
     ("config_file", "--config-file", "CVG_CONFIG_FILE", "config_file"),
-    ("results_dir", "--results-dir", "CVG_RESULTS_DIR", "results_dir"),
 )
-
-__all__ = [
-    "AMPLICON_FLOW_DIR",
-    "DEFAULT_WORKSPACE_ROOT",
-    "ProjectPaths",
-    "RUN_ID_SUFFIX_RE",
-    "UI_DIR",
-    "VALID_SAMPLE_NAME_RE",
-    "build_project_paths",
-    "configure_paths",
-    "display_run_name",
-    "get_paths",
-    "make_run_id",
-    "sanitize_run_name",
-    "write_json_atomic",
-]
 
 
 @dataclass(frozen=True)
 class ProjectPaths:
-    """Resolved filesystem paths for the pipeline and UI workspace."""
+    """Resolved filesystem paths for the AmpliconFlow pipeline and UI workspace."""
 
     workspace_root: Path
     snakefile: Path
@@ -85,36 +62,21 @@ class ProjectPaths:
             return str(path)
 
 
-def _resolve_opt(value: str | Path | None, base: Path, default: Path) -> Path:
-    if value is None or str(value).strip() == "":
-        return default
-    p = Path(str(value)).expanduser()
-    return p if p.is_absolute() else base / p
-
-
 def build_project_paths(
     argv: Sequence[str] | None = None,
     env: Mapping[str, str] | None = None,
 ) -> ProjectPaths:
     """Build ProjectPaths from CLI args > env vars > project YAML > defaults."""
     environ = os.environ if env is None else env
+    base = build_workspace_paths(argv=argv, env=environ)
+    yaml_cfg = load_project_yaml(argv=argv, env=environ)
 
     parser = argparse.ArgumentParser(add_help=False)
-    parser.add_argument("--project-config", default=None)
-    parser.add_argument("--workspace-root", default=None)
     for _, flag, _, _ in _PATH_OPTION_SPECS:
         parser.add_argument(flag, default=None)
     parser.add_argument("--max-cores", type=int, default=None)
     parser.add_argument("--snakemake-env", default=None)
-
     args, _ = parser.parse_known_args(list(argv) if argv is not None else [])
-
-    yaml_cfg: dict[str, Any] = {}
-    project_cfg_path = args.project_config or environ.get("CVG_PROJECT_CONFIG")
-    if project_cfg_path:
-        cfg_file = Path(project_cfg_path).expanduser()
-        if cfg_file.is_file():
-            yaml_cfg = yaml.safe_load(cfg_file.read_text(encoding="utf-8")) or {}
 
     def _pick(cli_val: Any, env_key: str, yaml_key: str) -> Any:
         for candidate in (cli_val, environ.get(env_key), yaml_cfg.get(yaml_key)):
@@ -122,36 +84,26 @@ def build_project_paths(
                 return candidate
         return None
 
-    workspace_root = _resolve_opt(
-        _pick(args.workspace_root, "CVG_WORKSPACE_ROOT", "workspace_root"),
-        Path.cwd(),
-        DEFAULT_WORKSPACE_ROOT,
-    ).resolve()
-
     raw_opts = {
         name: _pick(getattr(args, name), env_key, yaml_key)
         for name, _, env_key, yaml_key in _PATH_OPTION_SPECS
     }
 
-    snakefile = _resolve_opt(
+    snakefile = resolve_opt(
         raw_opts["snakefile"],
-        workspace_root,
-        workspace_root / "pipelines" / "CVG_Amplicon_Flow" / "Snakefile",
+        base.workspace_root,
+        base.workspace_root / "pipelines" / "CVG_Amplicon_Flow" / "Snakefile",
     )
-    input_dir = _resolve_opt(raw_opts["input_dir"], workspace_root, workspace_root / "input")
-
     defaults: dict[str, Path] = {
         "workflow_config": snakefile.parent / "config.yaml",
-        "fastq_dir": input_dir / "fastq",
-        "ref_dir": input_dir / "reference",
-        "bed_dir": input_dir / "bed",
-        "respro_dir": input_dir / "respro_db",
-        "sample_sheets_dir": input_dir / "sample_sheets" / "amplicon_flow",
-        "config_file": input_dir / "configs" / "amplicon_flow" / "config.yaml",
-        "results_dir": workspace_root / "results" / "amplicon_flow",
+        "fastq_dir": base.input_dir / "fastq",
+        "bed_dir": base.input_dir / "bed",
+        "respro_dir": base.input_dir / "respro_db",
+        "sample_sheets_dir": base.input_dir / "sample_sheets" / "amplicon_flow",
+        "config_file": base.input_dir / "configs" / "amplicon_flow" / "config.yaml",
     }
     resolved = {
-        key: _resolve_opt(raw_opts[key], workspace_root, default_path)
+        key: resolve_opt(raw_opts[key], base.workspace_root, default_path)
         for key, default_path in defaults.items()
     }
 
@@ -167,11 +119,13 @@ def build_project_paths(
     )
 
     return ProjectPaths(
-        workspace_root=workspace_root,
+        workspace_root=base.workspace_root,
         snakefile=snakefile,
-        input_dir=input_dir,
+        input_dir=base.input_dir,
+        ref_dir=base.ref_dir,
+        results_dir=base.results_dir,
         ui_static_link=UI_DIR / "static",
-        ui_runs_dir=UI_DIR / ".runs",
+        ui_runs_dir=base.ui_runs_dir,
         max_cores=max_cores,
         snakemake_conda_env=snakemake_conda_env,
         **resolved,
@@ -185,31 +139,16 @@ def configure_paths(
     argv: Sequence[str] | None = None,
     env: Mapping[str, str] | None = None,
 ) -> ProjectPaths:
-    """Configure global active ProjectPaths at app startup."""
+    """Configure active AmpliconFlow paths and shared workspace paths at app startup."""
     global _ACTIVE_PATHS
+    configure_workspace_paths(argv=argv, env=env)
     _ACTIVE_PATHS = build_project_paths(argv=argv, env=env)
     return _ACTIVE_PATHS
 
 
 def get_paths() -> ProjectPaths:
-    """Return the active ProjectPaths."""
+    """Return active AmpliconFlow ProjectPaths."""
     return _ACTIVE_PATHS
-
-
-def sanitize_run_name(name: str) -> str:
-    """Sanitize a run name for safe directory and file naming."""
-    return sanitize_slug(
-        name,
-        lower=False,
-        allow_dot=True,
-        fallback=f"run_{datetime.now().strftime('%Y%m%d_%H%M%S')}",
-    )
-
-
-def display_run_name(folder_or_id: str) -> str:
-    """Strip the internal appended run ID suffix for clean UI display."""
-    cleaned = RUN_ID_SUFFIX_RE.sub("", folder_or_id.strip())
-    return cleaned or folder_or_id
 
 
 def make_run_id(

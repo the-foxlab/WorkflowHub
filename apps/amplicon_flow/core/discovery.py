@@ -7,8 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from WorkflowHub.apps.amplicon_flow.core.paths import get_paths
-
-FASTA_SUFFIXES = (".fasta", ".fa", ".fna")
+from WorkflowHub.common.genomics import FASTA_SUFFIXES
 
 
 @dataclass(frozen=True)

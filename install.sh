@@ -7,7 +7,7 @@ set -euo pipefail
 # (or an optional target directory), clones the CVG_Amplicon_Flow Snakemake
 # pipeline, seeds an initial config.yaml if absent, and creates both separated
 # Conda environments:
-#   1. Web UI environment (default: workflow_hub) from WorkflowHub/environment_ui.yaml
+#   1. Web UI environment (default: hub_env) from WorkflowHub/hub_env.yaml
 #   2. AmpliconFlow Snakemake environment (default: cvg_amp_flow_base) from
 #      pipelines/CVG_Amplicon_Flow/requirements/requirements_base_env.yaml
 #
@@ -21,9 +21,9 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TARGET_DIR="$(pwd)"
 REPO_URL="${AMPLICONFLOW_REPO_URL:-https://github.com/the-foxlab/CVG_Amplicon_Flow.git}"
-UI_ENV_NAME="${CVG_UI_CONDA_ENV:-workflow_hub}"
+UI_ENV_NAME="${CVG_UI_CONDA_ENV:-hub_env}"
 SNAKEMAKE_ENV_NAME="${CVG_SNAKEMAKE_ENV:-cvg_amp_flow_base}"
-UI_ENV_FILE="${SCRIPT_DIR}/environment_ui.yaml"
+UI_ENV_FILE="${SCRIPT_DIR}/hub_env.yaml"
 SKIP_CLONE=false
 SKIP_CONDA=false
 

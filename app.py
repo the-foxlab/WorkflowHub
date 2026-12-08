@@ -12,14 +12,16 @@ _WORKSPACE_ROOT = Path(__file__).resolve().parent.parent
 if str(_WORKSPACE_ROOT) not in sys.path:
     sys.path.insert(0, str(_WORKSPACE_ROOT))
 
-from WorkflowHub.apps import amplicon_flow, sample_sheet_generator
+from WorkflowHub.apps import amplicon_flow, sample_sheet_generator, virheat
 from WorkflowHub.common.assets import load_styles
 from WorkflowHub.common.home import render_home_page
+from WorkflowHub.common.paths import configure_workspace_paths
 
 
 @st.cache_resource
 def _init_hub_apps(argv: tuple[str, ...]) -> bool:
     """Run one-time startup configuration for hub apps once per server process."""
+    configure_workspace_paths(argv)
     amplicon_flow.configure_app(argv)
     return True
 
@@ -38,6 +40,7 @@ load_styles()
 APPS = {
     "amplicon_flow": amplicon_flow.render_app,
     "sample_sheet_generator": sample_sheet_generator.render_app,
+    "virheat": virheat.render_app,
 }
 
 

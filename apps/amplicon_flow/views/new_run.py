@@ -16,7 +16,7 @@ from WorkflowHub.apps.amplicon_flow.core.discovery import (
     extract_initial_tag,
     resolve_fastq_dir,
 )
-from WorkflowHub.apps.amplicon_flow.core.paths import display_run_name, get_paths, sanitize_run_name
+from WorkflowHub.apps.amplicon_flow.core.paths import get_paths
 from WorkflowHub.apps.amplicon_flow.core.runner import (
     build_snakemake_command,
     get_active_run,
@@ -38,6 +38,7 @@ from WorkflowHub.apps.amplicon_flow.views.ui_helpers import (
     sync_fastq_lookup,
 )
 from WorkflowHub.common.formatters import format_mtime
+from WorkflowHub.common.paths import display_run_name, sanitize_run_name
 from WorkflowHub.common.ui import bump_state_version, data_editor_height, render_step_header
 
 

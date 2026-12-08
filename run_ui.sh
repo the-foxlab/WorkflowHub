@@ -20,7 +20,7 @@ if [[ $# -gt 0 && "$1" =~ ^[0-9]+$ ]]; then
   shift
 fi
 
-ENV_NAME="${CVG_UI_CONDA_ENV:-workflow_hub}"
+ENV_NAME="${CVG_UI_CONDA_ENV:-hub_env}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORKSPACE_ROOT="${CVG_WORKSPACE_ROOT:-$(cd "${SCRIPT_DIR}/.." && pwd)}"
 

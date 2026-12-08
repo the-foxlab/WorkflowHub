@@ -1,10 +1,10 @@
 # CVG Workflow Hub — Streamlit Web UI
 
-Lightweight internal web hub hosting modular bioinformatics applications — **AmpliconFlow** (FASTQ-based sample sheet preparation, Snakemake dry-runs and full runs, live monitoring, and interactive report viewing) and **Illumina Sample Sheet Generator** (MiSeq i100 Series v2 sample sheet builder with interactive 96-well plate selector, 2-channel color-balance guidance, and BCL Convert validation).
+Lightweight internal web hub hosting modular bioinformatics applications — **AmpliconFlow** (FASTQ-based sample sheet preparation, Snakemake dry-runs and full runs, live monitoring, and interactive report viewing), **Illumina Sample Sheet Generator** (MiSeq i100 Series v2 sample sheet builder with interactive 96-well plate selector, 2-channel color-balance guidance, and BCL Convert validation), and **virHEAT** (multi-sample VCF variant-frequency heatmaps with genomic annotations and hierarchical clustering).
 
 ## 1. One-Time Setup
 
-From your desired workspace root directory, run the idempotent install script. It creates the workspace directory layout (without overwriting existing files), clones `CVG_Amplicon_Flow` into `pipelines/CVG_Amplicon_Flow`, seeds `input/configs/amplicon_flow/config.yaml` if missing, and creates the separated Conda environments (`workflow_hub` for the web UI and `cvg_amp_flow_base` for AmpliconFlow Snakemake execution):
+From your desired workspace root directory, run the idempotent install script. It creates the workspace directory layout (without overwriting existing files), clones `CVG_Amplicon_Flow` into `pipelines/CVG_Amplicon_Flow`, seeds `input/configs/amplicon_flow/config.yaml` if missing, and creates the separated Conda environments (`hub_env` for the web UI and `cvg_amp_flow_base` for AmpliconFlow Snakemake execution):
 
 ```bash
 ./WorkflowHub/install.sh
@@ -13,7 +13,7 @@ From your desired workspace root directory, run the idempotent install script. I
 Or create the two Conda environments manually:
 
 ```bash
-conda env create -f WorkflowHub/environment_ui.yaml
+conda env create -f WorkflowHub/hub_env.yaml
 conda env create -n cvg_amp_flow_base -f pipelines/CVG_Amplicon_Flow/requirements/requirements_base_env.yaml
 ```
 
@@ -35,7 +35,7 @@ All paths default to the standard workspace layout (`pipelines/CVG_Amplicon_Flow
   --results-dir /path/to/results
 ```
 
-Supported flags (and matching env vars): `--workspace-root` (`CVG_WORKSPACE_ROOT`), `--snakefile` (`CVG_SNAKEFILE`), `--workflow-config` (`CVG_WORKFLOW_CONFIG`), `--input-dir` (`CVG_INPUT_DIR`), `--fastq-dir` (`CVG_FASTQ_DIR`), `--ref-dir` (`CVG_REF_DIR`), `--bed-dir` (`CVG_BED_DIR`), `--respro-dir` (`CVG_RESPRO_DIR`), `--sample-sheets-dir` (`CVG_SAMPLE_SHEETS_DIR`), `--config-file` (`CVG_CONFIG_FILE`), `--results-dir` (`CVG_RESULTS_DIR`), `--max-cores` (`CVG_MAX_CORES`), `--snakemake-env` (`CVG_SNAKEMAKE_ENV`), `--project-config` (`CVG_PROJECT_CONFIG`). Set `CVG_UI_CONDA_ENV` to override the UI Conda environment name (default `workflow_hub`).
+Supported flags (and matching env vars): `--workspace-root` (`CVG_WORKSPACE_ROOT`), `--snakefile` (`CVG_SNAKEFILE`), `--workflow-config` (`CVG_WORKFLOW_CONFIG`), `--input-dir` (`CVG_INPUT_DIR`), `--fastq-dir` (`CVG_FASTQ_DIR`), `--ref-dir` (`CVG_REF_DIR`), `--bed-dir` (`CVG_BED_DIR`), `--respro-dir` (`CVG_RESPRO_DIR`), `--sample-sheets-dir` (`CVG_SAMPLE_SHEETS_DIR`), `--config-file` (`CVG_CONFIG_FILE`), `--results-dir` (`CVG_RESULTS_DIR`), `--max-cores` (`CVG_MAX_CORES`), `--snakemake-env` (`CVG_SNAKEMAKE_ENV`), `--project-config` (`CVG_PROJECT_CONFIG`). Set `CVG_UI_CONDA_ENV` to override the UI Conda environment name (default `hub_env`).
 
 To keep it running permanently in the background, you can run it inside `tmux` or set up a user-level systemd service (`~/.config/systemd/user/cvg-amplicon-ui.service`):
 

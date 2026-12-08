@@ -11,12 +11,11 @@ from WorkflowHub.apps.amplicon_flow.core.sample_sheet import (
     collect_fastq_pairs,
     load_existing_sheet_as_rows,
     prefill_sample_rows,
-    read_bed_names,
-    read_fasta_names,
     resolve_rows_to_sheet_records,
     validate_fasta_bed_pair,
     write_sample_sheet,
 )
+from WorkflowHub.common.genomics import read_bed_names, read_fasta_names
 
 
 class TestSampleSheet(unittest.TestCase):

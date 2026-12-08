@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import csv
 import re
-from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 from WorkflowHub.apps.amplicon_flow.core.discovery import TargetPanel
 from WorkflowHub.apps.amplicon_flow.core.paths import VALID_SAMPLE_NAME_RE
+from WorkflowHub.common.genomics import read_bed_names, read_fasta_names
 
 OUT_FIELDS = ["sample", "reference_fasta", "respro_db", "bed", "r1", "r2"]
 
@@ -19,55 +19,6 @@ ILLUMINA_FASTQ_RE = re.compile(
 GENERIC_FASTQ_RE = re.compile(
     r"^(?P<sample>.+?)[._-]R(?P<read>[12])(?:[._-][^.]*)?\.fastq\.gz$"
 )
-
-
-def _file_stat_key(path: Path) -> tuple[str, int, int]:
-    st = path.stat()
-    return str(path.resolve()), st.st_mtime_ns, st.st_size
-
-
-@lru_cache(maxsize=256)
-def _read_fasta_names_cached(resolved_path: str, _mtime_ns: int, _size: int) -> tuple[str, ...]:
-    names: list[str] = []
-    seen: set[str] = set()
-    with open(resolved_path, encoding="utf-8") as handle:
-        for line in handle:
-            if line.startswith(">"):
-                name = line[1:].strip().split()[0]
-                if name in seen:
-                    raise ValueError(f"Duplicate FASTA record name '{name}' in {resolved_path}")
-                seen.add(name)
-                names.append(name)
-    if not names:
-        raise ValueError(f"No FASTA records found in {resolved_path}")
-    return tuple(names)
-
-
-@lru_cache(maxsize=256)
-def _read_bed_names_cached(resolved_path: str, _mtime_ns: int, _size: int) -> tuple[str, ...]:
-    names: list[str] = []
-    seen: set[str] = set()
-    with open(resolved_path, encoding="utf-8") as handle:
-        for line in handle:
-            if not line.strip() or line.startswith(("#", "track", "browser")):
-                continue
-            parts = line.rstrip("\n").split("\t")
-            if len(parts) >= 3 and parts[0].strip():
-                name = parts[0].strip()
-                if name not in seen:
-                    seen.add(name)
-                    names.append(name)
-    return tuple(names)
-
-
-def read_fasta_names(fasta_path: str | Path) -> list[str]:
-    """Return unique FASTA record names in order of appearance (cached by mtime/size)."""
-    return list(_read_fasta_names_cached(*_file_stat_key(Path(fasta_path))))
-
-
-def read_bed_names(bed_path: str | Path) -> list[str]:
-    """Return unique chromosome/contig names referenced in a BED file (cached by mtime/size)."""
-    return list(_read_bed_names_cached(*_file_stat_key(Path(bed_path))))
 
 
 def validate_fasta_bed_pair(

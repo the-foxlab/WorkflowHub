@@ -6,12 +6,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from WorkflowHub.apps.amplicon_flow.core.paths import (
-    build_project_paths,
-    display_run_name,
-    make_run_id,
-    sanitize_run_name,
-)
+from WorkflowHub.apps.amplicon_flow.core.paths import build_project_paths, make_run_id
+from WorkflowHub.common.paths import display_run_name, sanitize_run_name
 
 
 class TestPaths(unittest.TestCase):

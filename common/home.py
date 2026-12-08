@@ -52,6 +52,16 @@ HUB_TILES: tuple[_HubTile, ...] = (
         ),
         app_id="sample_sheet_generator",
     ),
+    _HubTile(
+        key="virheat",
+        title="virHEAT",
+        face_html="VIRHEAT",
+        description=(
+            "Visualize allele frequencies across VCF files as a genomic heatmap with "
+            "automatic reference FASTA matching, GFF3 gene annotations, and hierarchical clustering."
+        ),
+        app_id="virheat",
+    ),
 )
 
 
@@ -134,6 +144,9 @@ def render_home_page() -> None:
         unsafe_allow_html=True,
     )
 
-    for col, tile in zip(st.columns(len(HUB_TILES), gap="large"), HUB_TILES):
-        with col:
-            _render_tile(tile)
+    cols_per_row = 2 if len(HUB_TILES) == 4 else min(3, len(HUB_TILES))
+    for start in range(0, len(HUB_TILES), cols_per_row):
+        row_tiles = HUB_TILES[start : start + cols_per_row]
+        for col, tile in zip(st.columns(cols_per_row, gap="large"), row_tiles):
+            with col:
+                _render_tile(tile)

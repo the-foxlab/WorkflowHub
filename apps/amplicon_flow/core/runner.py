@@ -15,12 +15,12 @@ from typing import Any
 
 from WorkflowHub.apps.amplicon_flow.core.paths import (
     AMPLICON_FLOW_DIR,
-    display_run_name,
     get_paths,
     make_run_id,
 )
 from WorkflowHub.apps.amplicon_flow.run_wrapper import wrap_command_with_conda_env
 from WorkflowHub.common.io import utc_now_iso, write_json_atomic
+from WorkflowHub.common.paths import display_run_name
 
 SNAKEMAKE_PROGRESS_RE = re.compile(r"(\d+)\s+of\s+(\d+)\s+steps\s+\((\d+)%\)\s+done")
 SNAKEMAKE_TOTAL_JOBS_RE = re.compile(r"^\s*total\s+(\d+)\s*$", re.MULTILINE)

@@ -7,7 +7,6 @@ from pathlib import Path
 
 import streamlit as st
 
-from WorkflowHub.apps.amplicon_flow.core.paths import display_run_name, sanitize_run_name
 from WorkflowHub.apps.amplicon_flow.core.results import get_static_report_url
 from WorkflowHub.apps.amplicon_flow.core.runner import (
     build_snakemake_command,
@@ -20,6 +19,7 @@ from WorkflowHub.apps.amplicon_flow.core.runner import (
 )
 from WorkflowHub.apps.amplicon_flow.views.ui_helpers import render_page_header, status_pill_html
 from WorkflowHub.common.formatters import format_elapsed
+from WorkflowHub.common.paths import display_run_name, sanitize_run_name
 
 
 def _render_monitor_body() -> None:

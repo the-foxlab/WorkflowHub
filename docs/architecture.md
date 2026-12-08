@@ -11,12 +11,14 @@ WorkflowHub/
 ├── app.py                              # Thin Streamlit entrypoint & multi-app router
 ├── install.sh                          # Idempotent workspace installer (dirs, git clone, conda env)
 ├── run_ui.sh                           # Localhost-only launcher (creates static symlink & starts Streamlit)
-├── environment_ui.yaml                 # Lightweight UI Conda env (workflow_hub: Streamlit, Pandas, PyYAML)
+├── hub_env.yaml                        # Hub Conda env (hub_env: Streamlit, Pandas, PyYAML, virHEAT)
 ├── common/                             # Shared across all apps in CVG Workflow Hub
 │   ├── assets.py                       # CSS stylesheet & SVG icon file loaders
 │   ├── formatters.py                   # Elapsed time, mtime, and file-size formatters
+│   ├── genomics.py                     # Cached FASTA/BED parsers & reference folder indexer
 │   ├── home.py                         # CVG Workflow Hub start home page (minimal app tiles)
 │   ├── io.py                           # Pure-Python atomic file/JSON writers, slug & UTC helpers
+│   ├── paths.py                        # Shared workspace roots, run-name helpers & run discovery
 │   └── ui.py                           # Shared left nav rail, page/step headers, data_editor helpers
 ├── tests/                              # Pure-logic unit tests mirroring package structure
 │   ├── common/
@@ -40,11 +42,15 @@ WorkflowHub/
 │   │       ├── monitor.py              # Live progress, rule-level error diagnostics, cancel/force-stop
 │   │       ├── reports.py              # Interactive reports, Save-As ZIP export, Storage & Cleanup
 │   │       └── settings.py             # Full config.yaml editor (all sections collapsed by default)
-│   └── sample_sheet_generator/         # Illumina MiSeq i100 Series Sample Sheet v2 Generator
+│   ├── sample_sheet_generator/         # Illumina MiSeq i100 Series Sample Sheet v2 Generator
+│   │   ├── __init__.py                 # render_app() entrypoint
+│   │   ├── data/plates/                # Built-in YAML index plates (NEB E6440) + custom/ imports
+│   │   ├── core/                       # Pure-Python backend (plates, generator, validation)
+│   │   └── views/                      # 4-step Streamlit wizard (plate grid, samples, options, review)
+│   └── virheat/                        # virHEAT Variant-Frequency Heatmap Visualizer
 │       ├── __init__.py                 # render_app() entrypoint
-│       ├── data/plates/                # Built-in YAML index plates (NEB E6440) + custom/ imports
-│       ├── core/                       # Pure-Python backend (plates, generator, validation)
-│       └── views/                      # 4-step Streamlit wizard (plate grid, samples, options, review)
+│       ├── core/                       # Pure-Python backend (VCF/GFF3 discovery, runner, validation)
+│       └── views/                      # Single-page Galaxy-inspired UI + left rail
 ├── .streamlit/
 │   └── config.toml                     # Theme palette & static serving toggle
 ├── styles/
@@ -86,7 +92,7 @@ Streamlit re-executes `app.py` from top to bottom on every user interaction. Per
 - **Pre-launch validation:** Before writing anything, `resolve_rows_to_sheet_records()` checks:
   - At least one sample is selected and every sample name matches `^[A-Za-z0-9._-]+$` with no duplicates.
   - Every `r1`, `r2`, `reference_fasta`, optional `bed`, and optional `respro_db` exists on disk.
-  - Every BED reference name exists in its paired FASTA header (using the standalone `read_fasta_names` and `read_bed_names` functions in `core/sample_sheet.py`).
+  - Every BED reference name exists in its paired FASTA header (using the standalone `read_fasta_names` and `read_bed_names` functions in `common/genomics.py`).
 - **Atomic, workflow-driven `config.yaml` management:** `parse_workflow_config_schema()` parses sections, defaults, types (including lists), and inline comments directly from the workflow's base `config.yaml` (e.g. `pipelines/CVG_Amplicon_Flow/config.yaml`) instead of hardcoding parameter definitions. `diff_configs()` highlights any modified, newly added, or active-only keys in **Settings** with one-click sync/reset. `update_config_yaml_in_place()` updates top-level keys line-by-line and writes atomically via temp-file replace.
 - **Configurable project structure:** `core/paths.py` resolves all paths from CLI flags (`--snakefile`, `--input-dir`, `--results-dir`, etc.), `CVG_*` environment variables, or `--project-config <yaml>`, falling back to the default workspace layout.
 
@@ -97,7 +103,7 @@ Streamlit re-executes `app.py` from top to bottom on every user interaction. Per
 ### Why `run_wrapper.py` Exists
 Long-running Snakemake pipelines must not be tied to a Streamlit request thread; otherwise closing a browser tab, losing SSH, or restarting Streamlit would lose tracking or kill the workflow.
 
-- **Separated UI & Snakemake Conda environments:** The web app runs in a lightweight `workflow_hub` Conda environment (`environment_ui.yaml`), while Snakemake executes in its own dedicated pipeline environment (`cvg_amp_flow_base`, configurable via `--snakemake-env` / `CVG_SNAKEMAKE_ENV`). Both `run_snakemake_sync()` and `run_wrapper.py` activate the Snakemake env via `source conda.sh && conda activate <env> && exec "$@"`, replacing the shell with Snakemake so PID tracking and signal handling stay direct and unbuffered.
+- **Separated Hub & Snakemake Conda environments:** The web app runs in the `hub_env` Conda environment (`hub_env.yaml`), while Snakemake executes in its own dedicated pipeline environment (`cvg_amp_flow_base`, configurable via `--snakemake-env` / `CVG_SNAKEMAKE_ENV`). Both `run_snakemake_sync()` and `run_wrapper.py` activate the Snakemake env via `source conda.sh && conda activate <env> && exec "$@"`, replacing the shell with Snakemake so PID tracking and signal handling stay direct and unbuffered.
 - **Dry-runs (`snakemake -n`):** Executed synchronously via `subprocess.run()` in `run_snakemake_sync()` inside the Snakemake Conda environment so the user gets immediate pass/fail feedback and planned job counts.
 - **Full runs:** Launched via `subprocess.Popen(..., start_new_session=True)` invoking `run_wrapper.py --conda-env <env>`, serialized by an exclusive `fcntl.flock` lockfile (`.runs/.launch.lock`) with `wrapper_pid` written atomically to `status.json` before returning (eliminating startup and concurrent-launch races). Supports optional `--notemp`.
 - **Lifecycle tracking:** `start_full_run()` saves provenance snapshots of `config.yaml` and `sample_sheet.csv` into `WorkflowHub/.runs/<run_id>/`, then `run_wrapper.py`:

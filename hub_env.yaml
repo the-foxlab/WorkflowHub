@@ -1,9 +1,11 @@
-name: workflow_hub
+name: hub_env
 channels:
   - conda-forge
-  - defaults
+  - bioconda
+  - nodefaults
 dependencies:
   - python=3.11
-  - streamlit>=1.56
+  - streamlit>=1.49
   - pandas>=2.2
   - pyyaml>=6.0
+  - virheat>=0.8.0
