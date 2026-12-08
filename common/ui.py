@@ -30,14 +30,14 @@ def render_app_sidebar(
     title: str,
     subtitle: str,
     icon_name: str,
-    section_label: str,
-    items: Sequence[NavItem],
-    active_id: str,
-    on_select: Callable[[str], None],
     on_home: Callable[[], None],
+    section_label: str = "",
+    items: Sequence[NavItem] = (),
+    active_id: str = "",
+    on_select: Callable[[str], None] | None = None,
     footer: Callable[[], None] | None = None,
 ) -> None:
-    """Render the shared static left navigation rail with optional app-specific footer."""
+    """Render the shared static left navigation rail with optional nav items and footer."""
     with st.sidebar:
         st.button(
             "All Apps",
@@ -47,6 +47,12 @@ def render_app_sidebar(
             on_click=on_home,
         )
 
+        nav_header = (
+            f'<div class="rail-divider"></div>'
+            f'<div class="rail-section-label">{html.escape(section_label)}</div>'
+            if items and section_label
+            else ""
+        )
         st.markdown(
             f"""
             <div class="rail-brand">
@@ -56,8 +62,7 @@ def render_app_sidebar(
                 <div class="rail-brand-sub">{html.escape(subtitle)}</div>
               </div>
             </div>
-            <div class="rail-divider"></div>
-            <div class="rail-section-label">{html.escape(section_label)}</div>
+            {nav_header}
             """,
             unsafe_allow_html=True,
         )

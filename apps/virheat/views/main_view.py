@@ -35,7 +35,7 @@ from WorkflowHub.apps.virheat.core.runner import (
 from WorkflowHub.apps.virheat.views.sidebar import render_sidebar
 from WorkflowHub.common.formatters import format_mtime
 from WorkflowHub.common.paths import discover_result_directories, get_workspace_paths
-from WorkflowHub.common.ui import data_editor_height, render_page_header, render_step_header
+from WorkflowHub.common.ui import bump_state_version, data_editor_height, render_page_header, render_step_header
 
 _CUSTOM_REF = "__custom__"
 _CUSTOM_DIR = "__custom_dir__"
@@ -90,6 +90,56 @@ def _pick_reference(contig_stats: list[dict[str, Any]], scope_key: str) -> str:
             key=f"vh_ref_custom_{scope_key}",
         ).strip()
     return chosen
+
+
+def _toggle_all_samples(bulk_key: str, ver_key: str, select_all: bool) -> None:
+    st.session_state[bulk_key] = select_all
+    bump_state_version(ver_key)
+
+
+def _render_sample_table(
+    rows: list[dict[str, Any]],
+    table_id: str,
+    *,
+    min_height: int = 120,
+    max_height: int = 340,
+) -> pd.DataFrame:
+    """Render sample selection table with a single-click Select all / Unselect all toggle."""
+    bulk_key = f"vh_bulk_use_{table_id}"
+    ver_key = f"vh_ed_ver_{table_id}"
+    ver = int(st.session_state.get(ver_key, 0))
+    editor_key = f"vh_editor_{table_id}_{ver}"
+
+    base_use = bool(st.session_state.get(bulk_key, True))
+    edited_rows = (st.session_state.get(editor_key) or {}).get("edited_rows", {})
+    live_use = [bool(edited_rows.get(i, {}).get("Use", base_use)) for i in range(len(rows))]
+    all_selected = bool(live_use) and all(live_use)
+
+    c_info, c_btn = st.columns([3.6, 1.0], vertical_alignment="center")
+    with c_info:
+        st.caption(f"{sum(live_use)} / {len(rows)} sample(s) selected")
+    with c_btn:
+        st.button(
+            "Unselect all" if all_selected else "Select all",
+            key=f"vh_toggle_all_{table_id}",
+            width="stretch",
+            on_click=_toggle_all_samples,
+            args=(bulk_key, ver_key, not all_selected),
+        )
+
+    df = pd.DataFrame([{**row, "Use": base_use} for row in rows])
+    return st.data_editor(
+        df,
+        hide_index=True,
+        width="stretch",
+        height=data_editor_height(len(df), min_height=min_height, max_height=max_height),
+        disabled=["Sample", "Variants", "Contigs"],
+        column_config={
+            "Use": st.column_config.CheckboxColumn("Use", width="small"),
+            "Variants": st.column_config.NumberColumn("Variants", width="small"),
+        },
+        key=editor_key,
+    )
 
 
 def _render_run_folder_inputs() -> tuple[list[VcfInput], str, str]:
@@ -175,18 +225,11 @@ def _render_run_folder_inputs() -> tuple[list[VcfInput], str, str]:
         st.info("No samples match the current filter. Enable *Include 0-variant samples* or choose another reference.")
         return [], ref_id, default_plot_stem
 
-    df = pd.DataFrame(rows)
-    edited = st.data_editor(
-        df,
-        hide_index=True,
-        width="stretch",
-        height=data_editor_height(len(df), min_height=140, max_height=340),
-        disabled=["Sample", "Variants", "Contigs"],
-        column_config={
-            "Use": st.column_config.CheckboxColumn("Use", width="small"),
-            "Variants": st.column_config.NumberColumn("Variants", width="small"),
-        },
-        key=f"vh_sample_editor_{scope_key}_{ref_id}_{include_zero}_{show_all}",
+    edited = _render_sample_table(
+        rows,
+        table_id=f"run_{scope_key}_{ref_id}_{include_zero}_{show_all}",
+        min_height=140,
+        max_height=340,
     )
 
     selected_vcfs = [
@@ -231,18 +274,11 @@ def _render_upload_inputs() -> tuple[list[VcfInput], str, str]:
         }
         for s in summaries
     ]
-    df = pd.DataFrame(rows)
-    edited = st.data_editor(
-        df,
-        hide_index=True,
-        width="stretch",
-        height=data_editor_height(len(df), min_height=120, max_height=300),
-        disabled=["Sample", "Variants", "Contigs"],
-        column_config={
-            "Use": st.column_config.CheckboxColumn("Use", width="small"),
-            "Variants": st.column_config.NumberColumn("Variants", width="small"),
-        },
-        key=f"vh_upload_editor_{upload_sig}_{ref_id}",
+    edited = _render_sample_table(
+        rows,
+        table_id=f"upload_{upload_sig}_{ref_id}",
+        min_height=120,
+        max_height=300,
     )
 
     selected_vcfs = [

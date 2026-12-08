@@ -6,11 +6,7 @@ import html
 
 import streamlit as st
 
-from WorkflowHub.common.ui import NavItem, render_app_sidebar
-
-_NAV_ITEMS: tuple[NavItem, ...] = (
-    NavItem("heatmap", "Heatmap Builder", ":material/grid_view:", slug="vh_heatmap"),
-)
+from WorkflowHub.common.ui import render_app_sidebar
 
 
 def _go_home() -> None:
@@ -72,10 +68,6 @@ def render_sidebar(
         title="virHEAT",
         subtitle="Variant Heatmap",
         icon_name="virheat",
-        section_label="Workspace",
-        items=_NAV_ITEMS,
-        active_id="heatmap",
-        on_select=lambda _id: None,
         on_home=_go_home,
         footer=_render_footer,
     )
