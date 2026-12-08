@@ -9,7 +9,6 @@ from typing import Any
 
 import pandas as pd
 import streamlit as st
-import streamlit.components.v1 as components
 
 from WorkflowHub.apps.amplicon_flow.core.paths import (
     display_run_name,
@@ -31,7 +30,7 @@ def render_save_as_button(zip_url: str, file_name: str, label: str) -> None:
         .replace("__FILE_NAME_JSON__", json.dumps(file_name))
         .replace("__LABEL__", html.escape(label))
     )
-    components.html(rendered, height=78, scrolling=False)
+    st.iframe(rendered, height=78)
 
 
 def status_pill_html(status: str) -> str:

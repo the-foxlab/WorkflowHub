@@ -120,4 +120,4 @@ Users access the app via a single SSH port forward (`ssh -N -L 8501:127.0.0.1:85
 1. `run_ui.sh` and `.streamlit/config.toml` enable Streamlit's built-in static file server (`enableStaticServing = true`).
 2. `WorkflowHub/static` is maintained as a symlink pointing directly to `results/amplicon_flow` (taking zero extra disk space).
 3. Streamlit serves any file under `results/amplicon_flow/` natively at `/app/static/<relative_path>` with `Content-Type: text/html`.
-4. The **Reports** view (and **Monitor** upon completion) embeds the report via `components.iframe("/app/static/<run>/report_summary.html")` and provides an **Open Fullscreen ↗** link button. Because the browser loads the report from a real same-origin URL, every relative link inside it resolves natively.
+4. The **Reports** view (and **Monitor** upon completion) embeds the report via `st.iframe("/app/static/<run>/report_summary.html")` and provides an **Open Fullscreen ↗** link button. Because the browser loads the report from a real same-origin URL, every relative link inside it resolves natively.

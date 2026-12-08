@@ -5,7 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 
 import streamlit as st
-import streamlit.components.v1 as components
 
 from WorkflowHub.apps.amplicon_flow.core.paths import get_paths, sanitize_run_name
 from WorkflowHub.apps.amplicon_flow.core.results import (
@@ -171,7 +170,7 @@ def render_reports_page() -> None:
 
     if report_url:
         st.markdown("")
-        components.iframe(report_url, height=860, scrolling=True)
+        st.iframe(report_url, height=860)
     elif report_path is None:
         st.warning("No `report_summary.html` found for this run yet.")
 

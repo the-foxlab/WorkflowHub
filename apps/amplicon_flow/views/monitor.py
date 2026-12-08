@@ -6,7 +6,6 @@ import html
 from pathlib import Path
 
 import streamlit as st
-import streamlit.components.v1 as components
 
 from WorkflowHub.apps.amplicon_flow.core.paths import display_run_name, sanitize_run_name
 from WorkflowHub.apps.amplicon_flow.core.results import get_static_report_url
@@ -131,7 +130,7 @@ def _render_monitor_body() -> None:
                         mime="text/html",
                         width="stretch",
                     )
-                components.iframe(report_url, height=760, scrolling=True)
+                st.iframe(report_url, height=760)
 
     st.markdown("")
     with st.expander("App run log (last 100 lines)", expanded=(status in {"RUNNING", "CANCELLING"})):
