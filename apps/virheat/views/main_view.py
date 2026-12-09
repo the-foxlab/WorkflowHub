@@ -133,7 +133,7 @@ def _render_sample_table(
         hide_index=True,
         width="stretch",
         height=data_editor_height(len(df), min_height=min_height, max_height=max_height),
-        disabled=["Sample", "Variants", "Contigs"],
+        disabled=["Sample", "Variants"],
         column_config={
             "Use": st.column_config.CheckboxColumn("Use", width="small"),
             "Variants": st.column_config.NumberColumn("Variants", width="small"),
@@ -216,7 +216,6 @@ def _render_run_folder_inputs() -> tuple[list[VcfInput], str, str]:
                 "Use": True,
                 "Sample": vcf.sample,
                 "Variants": n_var,
-                "Contigs": ", ".join(vcf.all_contigs[:4]) + ("…" if len(vcf.all_contigs) > 4 else ""),
             }
         )
         vcf_by_sample[vcf.sample] = vcf
@@ -270,7 +269,6 @@ def _render_upload_inputs() -> tuple[list[VcfInput], str, str]:
             "Use": True,
             "Sample": s.sample,
             "Variants": s.variant_count_for(ref_id) if ref_id else s.total_variants,
-            "Contigs": ", ".join(s.all_contigs[:4]) + ("…" if len(s.all_contigs) > 4 else ""),
         }
         for s in summaries
     ]
