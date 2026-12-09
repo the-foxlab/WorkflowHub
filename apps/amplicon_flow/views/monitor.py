@@ -7,7 +7,6 @@ from pathlib import Path
 
 import streamlit as st
 
-from WorkflowHub.apps.amplicon_flow.core.results import get_static_report_url
 from WorkflowHub.apps.amplicon_flow.core.runner import (
     build_snakemake_command,
     cancel_run,
@@ -51,8 +50,6 @@ def _render_monitor_body() -> None:
     )
     log_path = Path(focus_run["log_file"])
     prog = parse_snakemake_progress(log_path)
-    res_dir = Path(str(focus_run.get("res_dir", "")))
-    report_path = res_dir / "report_summary.html"
 
     with st.container(border=True):
         top_l, top_r = st.columns([3, 1.4])
@@ -78,10 +75,6 @@ def _render_monitor_body() -> None:
                     cancel_run(focus_run, force=True)
                     st.toast("Force-stopped run and unlocking working directory…")
                     st.rerun()
-            elif status == "COMPLETED" and report_path.is_file():
-                report_url = get_static_report_url(report_path)
-                if report_url:
-                    st.link_button("Open Run Report ↗", report_url, type="primary", width="stretch")
 
         if prog["total_steps"] > 0:
             st.progress(min(100, prog["percent"]) / 100.0)
@@ -111,26 +104,6 @@ def _render_monitor_body() -> None:
                         st.code(err["stderr_text"], language="text")
                     if err["stderr_path"]:
                         st.caption(f"Log file: `{err['stderr_path']}`")
-
-    if status == "COMPLETED" and report_path.is_file():
-        report_url = get_static_report_url(report_path)
-        if report_url:
-            st.markdown("")
-            with st.container(border=True):
-                rh1, rh2, rh3 = st.columns([3, 1.2, 1.2])
-                with rh1:
-                    st.markdown("#### Run Summary Report")
-                with rh2:
-                    st.link_button("Open Fullscreen ↗", report_url, width="stretch")
-                with rh3:
-                    st.download_button(
-                        "Download HTML",
-                        data=report_path.read_bytes,
-                        file_name=f"{sanitize_run_name(display_name)}_report_summary.html",
-                        mime="text/html",
-                        width="stretch",
-                    )
-                st.iframe(report_url, height=760)
 
     st.markdown("")
     with st.expander("App run log (last 100 lines)", expanded=(status in {"RUNNING", "CANCELLING"})):
