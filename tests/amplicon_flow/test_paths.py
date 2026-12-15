@@ -39,6 +39,61 @@ class TestPaths(unittest.TestCase):
             self.assertEqual(paths.snakemake_conda_env, "env_conda")
             self.assertEqual(paths.display_rel(root.resolve() / "cli_results"), "cli_results")
 
+    def test_restructured_ampliconflow_layout_and_legacy_fallback(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            # Empty workspace defaults to restructured AmpliconFlow layout
+            paths_default = build_project_paths(argv=["--workspace-root", str(root)], env={})
+            self.assertEqual(
+                paths_default.snakefile,
+                root.resolve() / "pipelines" / "AmpliconFlow" / "workflow" / "Snakefile",
+            )
+            self.assertEqual(
+                paths_default.workflow_config,
+                root.resolve() / "pipelines" / "AmpliconFlow" / "config" / "config.yaml",
+            )
+
+            # Legacy CVG_Amplicon_Flow flat layout fallback
+            legacy_sf = root / "pipelines" / "CVG_Amplicon_Flow" / "Snakefile"
+            legacy_sf.parent.mkdir(parents=True)
+            legacy_sf.write_text("# legacy", encoding="utf-8")
+            paths_legacy = build_project_paths(argv=["--workspace-root", str(root)], env={})
+            self.assertEqual(paths_legacy.snakefile, legacy_sf.resolve())
+            self.assertEqual(paths_legacy.workflow_config, legacy_sf.parent.resolve() / "config.yaml")
+
+            # In-place restructured CVG_Amplicon_Flow/workflow/Snakefile takes priority over flat legacy
+            legacy_new_sf = root / "pipelines" / "CVG_Amplicon_Flow" / "workflow" / "Snakefile"
+            legacy_new_sf.parent.mkdir(parents=True)
+            legacy_new_sf.write_text("# restructured legacy dir", encoding="utf-8")
+            paths_legacy_new = build_project_paths(argv=["--workspace-root", str(root)], env={})
+            self.assertEqual(paths_legacy_new.snakefile, legacy_new_sf.resolve())
+            self.assertEqual(
+                paths_legacy_new.workflow_config,
+                root.resolve() / "pipelines" / "CVG_Amplicon_Flow" / "config" / "config.yaml",
+            )
+
+            # Canonical pipelines/AmpliconFlow/workflow/Snakefile wins over legacy checkouts
+            new_sf = root / "pipelines" / "AmpliconFlow" / "workflow" / "Snakefile"
+            new_sf.parent.mkdir(parents=True)
+            new_sf.write_text("# canonical", encoding="utf-8")
+            paths_new = build_project_paths(argv=["--workspace-root", str(root)], env={})
+            self.assertEqual(paths_new.snakefile, new_sf.resolve())
+            self.assertEqual(
+                paths_new.workflow_config,
+                root.resolve() / "pipelines" / "AmpliconFlow" / "config" / "config.yaml",
+            )
+
+            # Explicit --snakefile derives sibling config/config.yaml for workflow/Snakefile
+            paths_explicit = build_project_paths(
+                argv=["--workspace-root", str(root), "--snakefile", "custom/workflow/Snakefile"],
+                env={},
+            )
+            self.assertEqual(
+                paths_explicit.workflow_config,
+                root.resolve() / "custom" / "config" / "config.yaml",
+            )
+
     def test_run_naming_and_unique_run_id(self) -> None:
         self.assertEqual(sanitize_run_name("Run 194 / HSV!"), "Run_194_HSV")
         self.assertEqual(display_run_name("Run_194__20261204_095944"), "Run_194")

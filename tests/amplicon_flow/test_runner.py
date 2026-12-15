@@ -72,6 +72,42 @@ class TestRunner(unittest.TestCase):
             self.assertIn("Selected=[]", errors[0]["stderr_text"])
             self.assertIn("0 reads mapped", errors[0]["hint"])
 
+    def test_extract_snakemake_rule_errors_nested_subdirs_and_run_logs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            var_stderr = root / "logs" / "SampleB" / "call_variants_ivar_UL23.stderr.log"
+            var_stderr.parent.mkdir(parents=True)
+            var_stderr.write_text("ivar failed\n", encoding="utf-8")
+
+            ref_stderr = root / "logs" / "mask_reference" / "hsv2_12345678.stderr.log"
+            ref_stderr.parent.mkdir(parents=True)
+            ref_stderr.write_text("mask_refs failed\n", encoding="utf-8")
+
+            snakemake_log = root / "snakemake.log"
+            snakemake_log.write_text(
+                f"[Tue Dec 15 10:00:00 2026]\n"
+                f"Error in rule call_variants_ivar:\n"
+                f"    jobid: 7\n"
+                f"    output: {root}/SampleB/variants/SampleB_UL23.ivar.tsv\n"
+                f"    log: {root}/logs/SampleB/call_variants_ivar_UL23.stdout.log, {var_stderr} (check log file(s) for error details)\n"
+                f"[Tue Dec 15 10:00:05 2026]\n"
+                f"Error in rule mask_reference:\n"
+                f"    jobid: 2\n"
+                f"    output: {root}/references/hsv2_12345678/hsv2_12345678.masked.fasta\n"
+                f"    log: {ref_stderr} (check log file(s) for error details)\n"
+                f"Shutting down, this might take some time.\n",
+                encoding="utf-8",
+            )
+
+            errors = extract_snakemake_rule_errors(snakemake_log)
+            self.assertEqual(len(errors), 2)
+            self.assertEqual(errors[0]["rule"], "call_variants_ivar")
+            self.assertEqual(errors[0]["sample"], "SampleB")
+            self.assertIn("ivar failed", errors[0]["stderr_text"])
+            self.assertEqual(errors[1]["rule"], "mask_reference")
+            self.assertEqual(errors[1]["sample"], "")
+            self.assertIn("mask_refs failed", errors[1]["stderr_text"])
+
     def test_list_ui_runs_reconciles_dead_pids(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             runs_dir = Path(tmp)

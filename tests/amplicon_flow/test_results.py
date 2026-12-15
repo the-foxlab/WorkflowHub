@@ -24,12 +24,22 @@ class TestResults(unittest.TestCase):
     def _make_run_tree(self, results_root: Path, run_id: str) -> Path:
         run_dir = results_root / run_id
         sample_dir = run_dir / "Sample1"
-        (sample_dir / "mapped").mkdir(parents=True)
+        (sample_dir / "mapping").mkdir(parents=True)
+        (sample_dir / "variants").mkdir(parents=True)
+        (sample_dir / "consensus").mkdir(parents=True)
+        (sample_dir / "qc").mkdir(parents=True)
+        (run_dir / "logs" / "Sample1").mkdir(parents=True)
         (run_dir / "report_summary.html").write_text("<html>report</html>", encoding="utf-8")
         (sample_dir / "Sample1.consensus.fasta").write_text(">s1\nACGT\n", encoding="utf-8")
         (sample_dir / "Sample1.vcf").write_text("##vcf\n", encoding="utf-8")
         (sample_dir / "Sample1.bam").write_bytes(b"BAMDATA")
-        (sample_dir / "mapped" / "temp.fastq").write_text("skip me", encoding="utf-8")
+        (sample_dir / "Sample1.fastp.html").write_text("<html>qc</html>", encoding="utf-8")
+        (sample_dir / "mapping" / "Sample1.sorted.bam").write_bytes(b"TEMP_BAM")
+        (sample_dir / "variants" / "Sample1_UL23.ivar.vcf").write_text("##temp\n", encoding="utf-8")
+        (sample_dir / "variants" / "Sample1_UL23_temp_ref_file.fasta").write_text(">ref\nACGT\n", encoding="utf-8")
+        (sample_dir / "consensus" / "Sample1_UL23_consensus.fa").write_text(">c\nACGT\n", encoding="utf-8")
+        (sample_dir / "qc" / "Sample1.json").write_text("{}", encoding="utf-8")
+        (run_dir / "logs" / "Sample1" / "qc_trim.stderr.log").write_text("ok", encoding="utf-8")
         return run_dir
 
     def test_discovery_deliverables_and_curated_zip(self) -> None:
@@ -53,19 +63,35 @@ class TestResults(unittest.TestCase):
             self.assertEqual(url, "/app/static/Run_194__20261204_100000/report_summary.html")
             self.assertIsNone(get_static_report_url(Path(tmp) / "outside.html", results_root=root))
 
-            # Curated ZIP without BAMs skips .bam and mapped/ intermediates
+            # Curated ZIP without BAMs skips .bam and qc/mapping/consensus/variants/logs intermediates
             zip_no_bam, _, _ = export_curated_results_zip(run_dir, include_bams=False, results_root=root)
             with zipfile.ZipFile(zip_no_bam) as zf:
                 names = zf.namelist()
             self.assertTrue(any(n.endswith("report_summary.html") for n in names))
             self.assertTrue(any(n.endswith("Sample1.consensus.fasta") for n in names))
+            self.assertTrue(any(n.endswith("Sample1.fastp.html") for n in names))
             self.assertFalse(any(n.endswith(".bam") for n in names))
-            self.assertFalse(any("mapped/" in n for n in names))
+            for skipped in ("mapping/", "variants/", "consensus/", "qc/", "logs/"):
+                self.assertFalse(any(skipped in n for n in names), f"Unexpected {skipped} in {names}")
 
-            # With BAMs included
+            # With BAMs included, final Sample1.bam is included while mapping/ intermediates stay excluded
             zip_with_bam, _, _ = export_curated_results_zip(run_dir, include_bams=True, results_root=root)
             with zipfile.ZipFile(zip_with_bam) as zf:
-                self.assertTrue(any(n.endswith("Sample1.bam") for n in zf.namelist()))
+                names_with_bam = zf.namelist()
+            self.assertTrue(any(n.endswith("Sample1/Sample1.bam") for n in names_with_bam))
+            self.assertFalse(any("mapping/" in n for n in names_with_bam))
+
+    def test_failed_run_with_only_logs_dir_is_cleanable(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "results"
+            runs_dir = Path(tmp) / ".runs"
+            failed_run = root / "Run_Failed__20261215_100000"
+            (failed_run / "logs" / "Sample1").mkdir(parents=True)
+            (failed_run / "logs" / "Sample1" / "qc_trim.stderr.log").write_text("boom", encoding="utf-8")
+
+            cleanable = list_cleanable_runs(results_root=root, ui_runs_dir=runs_dir)
+            self.assertEqual([c["key"] for c in cleanable], [failed_run.name])
+            self.assertFalse(cleanable[0]["is_legacy_root"])
 
     def test_cleanup_paired_logs_blocks_active_run_and_prevents_traversal(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

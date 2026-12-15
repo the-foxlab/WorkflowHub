@@ -4,7 +4,7 @@ Lightweight internal web hub hosting modular bioinformatics applications — **A
 
 ## 1. One-Time Setup
 
-From your desired workspace root directory, run the idempotent install script. It creates the workspace directory layout (without overwriting existing files), clones `CVG_Amplicon_Flow` into `pipelines/CVG_Amplicon_Flow`, seeds `input/configs/amplicon_flow/config.yaml` if missing, and creates the separated Conda environments (`hub_env` for the web UI and `cvg_amp_flow_base` for AmpliconFlow Snakemake execution):
+From your desired workspace root directory, run the idempotent install script. It creates the workspace directory layout (without overwriting existing files), clones `AmpliconFlow` into `pipelines/AmpliconFlow`, seeds `input/configs/amplicon_flow/config.yaml` if missing, and creates the separated Conda environments (`hub_env` for the web UI and `ampliconflow_base` for AmpliconFlow Snakemake execution):
 
 ```bash
 ./WorkflowHub/install.sh
@@ -14,7 +14,7 @@ Or create the two Conda environments manually:
 
 ```bash
 conda env create -f WorkflowHub/hub_env.yaml
-conda env create -n cvg_amp_flow_base -f pipelines/CVG_Amplicon_Flow/requirements/requirements_base_env.yaml
+conda env create -n ampliconflow_base -f pipelines/AmpliconFlow/workflow/envs/base.yaml
 ```
 
 ## 2. Start the Web UI on the Linux Server
@@ -26,11 +26,11 @@ Run bound strictly to `127.0.0.1` (default port `8501`, or pass any free port):
 ```
 
 ### Optional: Custom Project Structure at Startup
-All paths default to the standard workspace layout (`pipelines/CVG_Amplicon_Flow/Snakefile`, `input/`, `results/amplicon_flow/`). You can override them at startup via CLI flags, `CVG_*` environment variables, or `--project-config <yaml>`:
+All paths default to the standard workspace layout (`pipelines/AmpliconFlow/workflow/Snakefile`, `pipelines/AmpliconFlow/config/config.yaml`, `input/`, `results/amplicon_flow/`). You can override them at startup via CLI flags, `CVG_*` environment variables, or `--project-config <yaml>`:
 
 ```bash
 ./WorkflowHub/run_ui.sh 8501 \
-  --snakefile /path/to/Snakefile \
+  --snakefile /path/to/workflow/Snakefile \
   --input-dir /path/to/input \
   --results-dir /path/to/results
 ```

@@ -39,7 +39,7 @@ def _render_storage_cleanup() -> None:
         st.caption(
             f"Deleting a run removes both its results folder under `{res_label}/` "
             "and its matching app logs (`WorkflowHub/.runs/`). "
-            "Inputs, sample sheets, Snakemake logs, and `config.yaml` are not affected."
+            "Inputs, sample sheets, and `config.yaml` are not affected."
         )
         if active:
             st.warning("Cleanup is disabled while a pipeline run is active (or stopping). Check **Monitor**.")

@@ -40,6 +40,7 @@ def find_snakemake_executable() -> str:
         return found
     for candidate in (
         Path(sys.executable).parent / "snakemake",
+        Path.home() / ".conda" / "envs" / "ampliconflow_base" / "bin" / "snakemake",
         Path.home() / ".conda" / "envs" / "cvg_amp_flow_base" / "bin" / "snakemake",
     ):
         if candidate.is_file() and os.access(candidate, os.X_OK):
@@ -419,7 +420,13 @@ def extract_snakemake_rule_errors(
                     except OSError:
                         stderr_text = ""
 
-        sample = Path(out_match.group(1).split(",")[0].strip()).parent.name if out_match else ""
+        sample = ""
+        if out_match:
+            out_path = Path(out_match.group(1).split(",")[0].strip())
+            if out_path.parent.name in {"qc", "mapping", "consensus", "variants"}:
+                sample = out_path.parent.parent.name
+            elif out_path.parent.parent.name != "references" and out_path.name != "report_summary.html":
+                sample = out_path.parent.name
         dedup_key = (rule, stderr_path or sample)
         if dedup_key in seen_keys:
             continue

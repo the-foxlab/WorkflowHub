@@ -461,7 +461,7 @@ def _render_launch_card(
             notemp = st.checkbox(
                 "Keep temporary files (`--notemp`)",
                 value=False,
-                help="Retain intermediate trimmed/mapped files instead of deleting them after completion.",
+                help="Retain intermediate qc/mapping/consensus/variants files instead of deleting them after completion.",
             )
 
         preview_cmd = " ".join(build_snakemake_command(cores=cores, dry_run=False, notemp=notemp))

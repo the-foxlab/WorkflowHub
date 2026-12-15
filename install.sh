@@ -4,12 +4,12 @@ set -euo pipefail
 # Idempotent workspace installer for CVG Workflow Hub & AmpliconFlow.
 #
 # Creates the expected directory structure in the current working directory
-# (or an optional target directory), clones the CVG_Amplicon_Flow Snakemake
+# (or an optional target directory), clones the AmpliconFlow Snakemake
 # pipeline, seeds an initial config.yaml if absent, and creates both separated
 # Conda environments:
 #   1. Web UI environment (default: hub_env) from WorkflowHub/hub_env.yaml
-#   2. AmpliconFlow Snakemake environment (default: cvg_amp_flow_base) from
-#      pipelines/CVG_Amplicon_Flow/requirements/requirements_base_env.yaml
+#   2. AmpliconFlow Snakemake environment (default: ampliconflow_base) from
+#      pipelines/AmpliconFlow/workflow/envs/base.yaml
 #
 # Existing files, directories, repositories, and Conda environments are never
 # overwritten.
@@ -20,9 +20,9 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TARGET_DIR="$(pwd)"
-REPO_URL="${AMPLICONFLOW_REPO_URL:-https://github.com/the-foxlab/CVG_Amplicon_Flow.git}"
+REPO_URL="${AMPLICONFLOW_REPO_URL:-https://github.com/the-foxlab/AmpliconFlow.git}"
 UI_ENV_NAME="${CVG_UI_CONDA_ENV:-hub_env}"
-SNAKEMAKE_ENV_NAME="${CVG_SNAKEMAKE_ENV:-cvg_amp_flow_base}"
+SNAKEMAKE_ENV_NAME="${CVG_SNAKEMAKE_ENV:-ampliconflow_base}"
 UI_ENV_FILE="${SCRIPT_DIR}/hub_env.yaml"
 SKIP_CLONE=false
 SKIP_CONDA=false
@@ -38,12 +38,12 @@ files, repositories, or environments.
 
 Options:
   --dir PATH              Target workspace directory (default: current working dir)
-  --repo-url URL          Git repository URL for CVG_Amplicon_Flow
+  --repo-url URL          Git repository URL for AmpliconFlow
                           (default: ${REPO_URL})
   --ui-env NAME           UI Conda environment name (default: ${UI_ENV_NAME})
   --env-name NAME         Alias for --ui-env
   --snakemake-env NAME    AmpliconFlow Snakemake Conda env (default: ${SNAKEMAKE_ENV_NAME})
-  --skip-clone            Skip git cloning CVG_Amplicon_Flow
+  --skip-clone            Skip git cloning AmpliconFlow
   --skip-conda            Skip Conda environment creation
   -h, --help              Show this help message
 EOF
@@ -106,7 +106,6 @@ DIRS=(
   "input/sample_sheets/amplicon_flow"
   "input/configs/amplicon_flow"
   "results/amplicon_flow"
-  "logs"
 )
 
 for rel in "${DIRS[@]}"; do
@@ -119,24 +118,27 @@ for rel in "${DIRS[@]}"; do
   fi
 done
 
-# 2. Clone CVG_Amplicon_Flow pipeline (no overwrite)
-PIPELINE_DIR="${TARGET_DIR}/pipelines/CVG_Amplicon_Flow"
+# 2. Clone AmpliconFlow pipeline (no overwrite)
+PIPELINE_DIR="${TARGET_DIR}/pipelines/AmpliconFlow"
 if [[ "${SKIP_CLONE}" == true ]]; then
   echo "  [skip]   Pipeline clone skipped (--skip-clone)"
 elif [[ -e "${PIPELINE_DIR}" ]]; then
-  echo "  [skip]   Pipeline already present (not overwritten): pipelines/CVG_Amplicon_Flow"
+  echo "  [skip]   Pipeline already present (not overwritten): pipelines/AmpliconFlow"
 else
   if ! command -v git >/dev/null 2>&1; then
     echo "Error: 'git' is required to clone ${REPO_URL}" >&2
     exit 1
   fi
-  echo "  [clone]  Cloning ${REPO_URL} -> pipelines/CVG_Amplicon_Flow"
+  echo "  [clone]  Cloning ${REPO_URL} -> pipelines/AmpliconFlow"
   git clone "${REPO_URL}" "${PIPELINE_DIR}"
 fi
 
 # 3. Seed active config.yaml from workflow default if not already present (no overwrite)
 ACTIVE_CFG="${TARGET_DIR}/input/configs/amplicon_flow/config.yaml"
-DEFAULT_CFG="${PIPELINE_DIR}/config.yaml"
+DEFAULT_CFG="${PIPELINE_DIR}/config/config.yaml"
+if [[ ! -f "${DEFAULT_CFG}" && -f "${PIPELINE_DIR}/config.yaml" ]]; then
+  DEFAULT_CFG="${PIPELINE_DIR}/config.yaml"
+fi
 if [[ -f "${ACTIVE_CFG}" ]]; then
   echo "  [skip]   Active config exists (not overwritten): input/configs/amplicon_flow/config.yaml"
 elif [[ -f "${DEFAULT_CFG}" ]]; then
@@ -181,10 +183,15 @@ else
     exit 1
   fi
 
+  SNAKEMAKE_ENV_FILE="${PIPELINE_DIR}/workflow/envs/base.yaml"
+  if [[ ! -f "${SNAKEMAKE_ENV_FILE}" && -f "${PIPELINE_DIR}/requirements/requirements_base_env.yaml" ]]; then
+    SNAKEMAKE_ENV_FILE="${PIPELINE_DIR}/requirements/requirements_base_env.yaml"
+  fi
+
   ensure_conda_env "${UI_ENV_NAME}" "${UI_ENV_FILE}" "UI"
   ensure_conda_env \
     "${SNAKEMAKE_ENV_NAME}" \
-    "${PIPELINE_DIR}/requirements/requirements_base_env.yaml" \
+    "${SNAKEMAKE_ENV_FILE}" \
     "AmpliconFlow Snakemake"
 fi
 

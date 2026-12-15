@@ -152,7 +152,11 @@ def is_dedicated_run_dir(child: Path) -> bool:
         return False
     if (child / f"{child.name}.consensus.fasta").is_file() or (child / f"{child.name}.bam").is_file():
         return False
-    if (child / "report_summary.html").is_file() or (child / "references").is_dir():
+    if (
+        (child / "report_summary.html").is_file()
+        or (child / "references").is_dir()
+        or (child / "logs").is_dir()
+    ):
         return True
     try:
         return any(

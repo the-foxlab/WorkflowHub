@@ -20,7 +20,17 @@ from WorkflowHub.common.paths import (
     sanitize_run_name,
 )
 
-_ZIP_SKIP_DIRS = {"references", "qc", "trimmed", "mapped", "_ui_exports"}
+_ZIP_SKIP_DIRS = {
+    "references",
+    "logs",
+    "qc",
+    "mapping",
+    "consensus",
+    "variants",
+    "trimmed",
+    "mapped",
+    "_ui_exports",
+}
 _CURATED_SUFFIXES = {".html", ".fasta", ".vcf", ".tsv", ".pdf", ".json", ".csv", ".yaml"}
 
 

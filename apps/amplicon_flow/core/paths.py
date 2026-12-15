@@ -52,7 +52,7 @@ class ProjectPaths:
     ui_static_link: Path
     ui_runs_dir: Path
     max_cores: int = 45
-    snakemake_conda_env: str = "cvg_amp_flow_base"
+    snakemake_conda_env: str = "ampliconflow_base"
 
     def display_rel(self, path: Path) -> str:
         """Return path relative to workspace_root when inside it, else absolute."""
@@ -60,6 +60,39 @@ class ProjectPaths:
             return str(path.resolve().relative_to(self.workspace_root.resolve()))
         except ValueError:
             return str(path)
+
+
+def _default_snakefile(workspace_root: Path) -> Path:
+    """Return the default AmpliconFlow Snakefile path, falling back to legacy checkouts."""
+    canonical = workspace_root / "pipelines" / "AmpliconFlow" / "workflow" / "Snakefile"
+    if canonical.is_file():
+        return canonical
+    for candidate in (
+        workspace_root / "pipelines" / "CVG_Amplicon_Flow" / "workflow" / "Snakefile",
+        workspace_root / "pipelines" / "CVG_Amplicon_Flow" / "Snakefile",
+    ):
+        if candidate.is_file():
+            return candidate
+    return canonical
+
+
+def _default_workflow_config(snakefile: Path) -> Path:
+    """Derive the workflow's base config.yaml path from the Snakefile location."""
+    if snakefile.parent.name == "workflow":
+        return snakefile.parent.parent / "config" / "config.yaml"
+    nested = snakefile.parent / "config" / "config.yaml"
+    if nested.is_file():
+        return nested
+    return snakefile.parent / "config.yaml"
+
+
+def _default_snakemake_conda_env() -> str:
+    """Return the default Snakemake Conda env, preserving existing legacy env installs."""
+    for env_name in ("ampliconflow_base", "cvg_amp_flow_base"):
+        for base in (Path.home() / ".conda" / "envs", Path("/opt/miniconda3/envs")):
+            if (base / env_name).is_dir():
+                return env_name
+    return "ampliconflow_base"
 
 
 def build_project_paths(
@@ -92,10 +125,10 @@ def build_project_paths(
     snakefile = resolve_opt(
         raw_opts["snakefile"],
         base.workspace_root,
-        base.workspace_root / "pipelines" / "CVG_Amplicon_Flow" / "Snakefile",
+        _default_snakefile(base.workspace_root),
     )
     defaults: dict[str, Path] = {
-        "workflow_config": snakefile.parent / "config.yaml",
+        "workflow_config": _default_workflow_config(snakefile),
         "fastq_dir": base.input_dir / "fastq",
         "bed_dir": base.input_dir / "bed",
         "respro_dir": base.input_dir / "respro_db",
@@ -115,7 +148,9 @@ def build_project_paths(
 
     raw_snakemake_env = _pick(args.snakemake_env, "CVG_SNAKEMAKE_ENV", "snakemake_conda_env")
     snakemake_conda_env = (
-        str(raw_snakemake_env).strip() if raw_snakemake_env is not None else "cvg_amp_flow_base"
+        str(raw_snakemake_env).strip()
+        if raw_snakemake_env is not None
+        else _default_snakemake_conda_env()
     )
 
     return ProjectPaths(
