@@ -5,7 +5,7 @@ from __future__ import annotations
 import html
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable
 
 import pandas as pd
 import streamlit as st
@@ -174,6 +174,30 @@ def df_to_rows(df: pd.DataFrame) -> list[dict[str, Any]]:
         row["r2"] = r2
         rows.append(row)
     return rows
+
+
+def clear_config_widget_state(
+    param_keys: Iterable[str] = (),
+    *,
+    clear_all_params: bool = False,
+    clear_regulators: bool = True,
+) -> None:
+    """Clear cached AmpliconFlow Settings widget keys so inputs reload from config.yaml."""
+    if clear_all_params:
+        for k in [
+            k
+            for k in st.session_state
+            if k.startswith("af_cfg_input_") or k.startswith("af_cfg_path_")
+        ]:
+            st.session_state.pop(k, None)
+    else:
+        for key in param_keys:
+            st.session_state.pop(f"af_cfg_input_{key}", None)
+            st.session_state.pop(f"af_cfg_path_{key}", None)
+    if clear_regulators:
+        for k in [k for k in st.session_state if k.startswith("af_master_reg_")]:
+            st.session_state.pop(k, None)
+        st.session_state.pop("af_master_dup_regions", None)
 
 
 def get_or_create_draft_run_id(base_name: str) -> str:

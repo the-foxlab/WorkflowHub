@@ -226,6 +226,15 @@ def parse_workflow_config_schema(
     return sections, defaults
 
 
+def _config_values_equal(a: Any, b: Any) -> bool:
+    """Compare two config values, treating numerically equal int/float scalars as equal."""
+    if isinstance(a, bool) or isinstance(b, bool):
+        return type(a) is type(b) and a == b
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        return math.isclose(float(a), float(b), rel_tol=0.0, abs_tol=1e-9)
+    return a == b
+
+
 def diff_configs(
     workflow_defaults: dict[str, Any],
     active_config: dict[str, Any],
@@ -239,7 +248,7 @@ def diff_configs(
             continue
         if key not in active_config:
             missing_in_active[key] = default_val
-        elif active_config[key] != default_val:
+        elif not _config_values_equal(active_config[key], default_val):
             modified[key] = {"default": default_val, "active": active_config[key]}
 
     only_in_active = {
@@ -252,6 +261,32 @@ def diff_configs(
         "modified": modified,
         "missing_in_active": missing_in_active,
         "only_in_active": only_in_active,
+    }
+
+
+def summarize_config_deviations(
+    workflow_defaults: dict[str, Any],
+    active_config: dict[str, Any],
+) -> dict[str, Any]:
+    """Summarize whether active config.yaml deviates from workflow defaults."""
+    diff = diff_configs(workflow_defaults, active_config)
+    modified = diff["modified"]
+    missing = diff["missing_in_active"]
+    only_active = diff["only_in_active"]
+    results_key = get_results_dir_config_key(workflow_defaults)
+    legacy_results_key = "res_dir" if results_key == "results_dir" else "results_dir"
+    has_legacy_results_key = (
+        legacy_results_key in active_config and legacy_results_key not in workflow_defaults
+    )
+    total_non_default = len(modified) + len(missing) + len(only_active) + (1 if has_legacy_results_key else 0)
+    return {
+        "is_default": total_non_default == 0,
+        "modified": modified,
+        "missing_in_active": missing,
+        "only_in_active": only_active,
+        "has_legacy_results_key": has_legacy_results_key,
+        "modified_count": len(modified),
+        "out_of_sync_count": len(missing) + len(only_active) + (1 if has_legacy_results_key else 0),
     }
 
 
@@ -455,13 +490,11 @@ def build_duplicated_regions_update(
     return {DUPLICATED_REGIONS_MAPQ_KEY: restored if restored > 0 else 15}
 
 
-def sync_config_with_workflow_defaults(
+def reset_config_to_workflow_defaults(
     config_path: Path | None = None,
     workflow_config_path: Path | None = None,
-    reset_all: bool = False,
-    prune_removed: bool = False,
 ) -> dict[str, int]:
-    """Sync active config.yaml with workflow defaults while preserving path keys."""
+    """Reset active config.yaml cleanly to the workflow template while preserving path keys."""
     paths = get_paths()
     target = config_path or paths.config_file
     wf_path = workflow_config_path or paths.workflow_config
@@ -472,19 +505,59 @@ def sync_config_with_workflow_defaults(
     wf_defaults = read_config_yaml(wf_path)
     diff = diff_configs(wf_defaults, active)
 
-    updates = (
-        {k: v for k, v in wf_defaults.items() if k not in PATH_KEYS}
-        if reset_all
-        else dict(diff["missing_in_active"])
+    results_key = get_results_dir_config_key(wf_defaults)
+    legacy_results_key = "res_dir" if results_key == "results_dir" else "results_dir"
+
+    preserved_paths: dict[str, Any] = {}
+    if active.get("sample_sheet"):
+        preserved_paths["sample_sheet"] = active["sample_sheet"]
+    existing_results = active.get(results_key) or active.get(legacy_results_key)
+    if existing_results:
+        preserved_paths[results_key] = existing_results
+
+    write_text_atomic(target, wf_path.read_text(encoding="utf-8"))
+    if preserved_paths:
+        update_config_yaml_in_place(preserved_paths, config_path=target)
+
+    removed = len(diff["only_in_active"]) + (
+        1 if legacy_results_key in active and legacy_results_key not in wf_defaults else 0
     )
-    remove_keys = set(diff["only_in_active"].keys()) if (prune_removed or reset_all) else set()
+    updated = len(diff["modified"]) + len(diff["missing_in_active"])
+    return {"updated": updated, "removed": removed}
+
+
+def sync_config_with_workflow_defaults(
+    config_path: Path | None = None,
+    workflow_config_path: Path | None = None,
+    reset_all: bool = False,
+    prune_removed: bool = False,
+) -> dict[str, int]:
+    """Sync active config.yaml with workflow defaults while preserving path keys."""
+    if reset_all:
+        return reset_config_to_workflow_defaults(
+            config_path=config_path,
+            workflow_config_path=workflow_config_path,
+        )
+
+    paths = get_paths()
+    target = config_path or paths.config_file
+    wf_path = workflow_config_path or paths.workflow_config
+    if not wf_path.is_file():
+        return {"updated": 0, "removed": 0}
+
+    active = read_config_yaml(target)
+    wf_defaults = read_config_yaml(wf_path)
+    diff = diff_configs(wf_defaults, active)
+
+    updates = dict(diff["missing_in_active"])
+    remove_keys = set(diff["only_in_active"].keys()) if prune_removed else set()
 
     # Migrate results directory key name (res_dir <-> results_dir) while keeping its value.
     results_key = get_results_dir_config_key(wf_defaults)
     legacy_results_key = "res_dir" if results_key == "results_dir" else "results_dir"
     if results_key not in active and legacy_results_key in active:
         updates[results_key] = active[legacy_results_key]
-    if (prune_removed or reset_all) and legacy_results_key in active and legacy_results_key not in wf_defaults:
+    if prune_removed and legacy_results_key in active and legacy_results_key not in wf_defaults:
         remove_keys.add(legacy_results_key)
 
     if updates or remove_keys:

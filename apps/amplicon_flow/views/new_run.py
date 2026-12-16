@@ -9,6 +9,10 @@ import streamlit as st
 
 from WorkflowHub.apps.amplicon_flow.core.config_io import (
     get_results_dir_config_key,
+    parse_workflow_config_schema,
+    read_config_yaml,
+    reset_config_to_workflow_defaults,
+    summarize_config_deviations,
     update_config_yaml_in_place,
 )
 from WorkflowHub.apps.amplicon_flow.core.discovery import (
@@ -34,6 +38,7 @@ from WorkflowHub.apps.amplicon_flow.core.sample_sheet import (
     write_sample_sheet,
 )
 from WorkflowHub.apps.amplicon_flow.views.ui_helpers import (
+    clear_config_widget_state,
     df_to_rows,
     get_or_create_draft_run_id,
     render_page_header,
@@ -76,6 +81,89 @@ def _set_loaded_samples(
     st.session_state["af_pending_custom_bed"] = custom_bed
     _commit_sample_df(df, rerun=False)
     return df
+
+
+def _render_custom_config_notice(
+    key_prefix: str,
+    *,
+    active: bool,
+    compact: bool = False,
+) -> None:
+    """Show a prominent warning and quick-reset button whenever config.yaml differs from defaults."""
+    _, wf_defaults = parse_workflow_config_schema()
+    active_cfg = read_config_yaml()
+    dev = summarize_config_deviations(wf_defaults, active_cfg)
+    if dev["is_default"]:
+        return
+
+    mod = dev["modified"]
+    mod_count = dev["modified_count"]
+    out_of_sync = dev["out_of_sync_count"]
+
+    parts: list[str] = []
+    if mod_count:
+        parts.append(f"**{mod_count}** parameter{'s' if mod_count != 1 else ''} modified")
+    if out_of_sync:
+        parts.append(f"**{out_of_sync}** out-of-sync key{'s' if out_of_sync != 1 else ''}")
+    summary = " and ".join(parts)
+
+    def _do_reset() -> None:
+        reset_config_to_workflow_defaults()
+        clear_config_widget_state(clear_all_params=True, clear_regulators=True)
+        st.session_state["af_new_run_toast"] = "Reset `config.yaml` to workflow defaults."
+        st.rerun()
+
+    if compact:
+        c_info, c_reset = st.columns([3.2, 1], vertical_alignment="center")
+        with c_info:
+            st.markdown(f":orange-badge[Custom config] {summary} vs workflow defaults.")
+        with c_reset:
+            if st.button(
+                "Reset config",
+                key=f"{key_prefix}_reset_cfg",
+                icon=":material/restart_alt:",
+                width="stretch",
+                disabled=active,
+                help="Reset config.yaml parameters to workflow defaults before launching.",
+            ):
+                _do_reset()
+        return
+
+    preview_items = [f"`{k}={v['active']}`" for k, v in list(mod.items())[:5]]
+    if len(mod) > 5:
+        preview_items.append(f"+{len(mod) - 5} more")
+    preview_line = "  \n" + ", ".join(preview_items) if preview_items else ""
+
+    with st.container(key="af_custom_cfg_banner"):
+        c_msg, c_reset, c_settings = st.columns([3.0, 0.95, 0.85], vertical_alignment="center")
+        with c_msg:
+            st.markdown(
+                f":material/tune: **Custom pipeline configuration active** — {summary} vs workflow defaults."
+                f"{preview_line}"
+            )
+        with c_reset:
+            if st.button(
+                "Reset config",
+                key=f"{key_prefix}_reset_cfg",
+                icon=":material/restart_alt:",
+                type="primary",
+                width="stretch",
+                disabled=active,
+                help="Reset all tool parameters in config.yaml back to workflow defaults.",
+            ):
+                _do_reset()
+        with c_settings:
+            if st.button(
+                "Settings",
+                key=f"{key_prefix}_open_settings",
+                icon=":material/settings:",
+                width="stretch",
+            ):
+                edited = st.session_state.get("af_latest_edited_df")
+                if edited is not None and not edited.empty:
+                    st.session_state["af_sample_df"] = edited.copy()
+                st.session_state["af_redirect_page"] = "Settings"
+                st.rerun()
 
 
 def _render_source_card(catalog: InputCatalog) -> None:
@@ -475,6 +563,8 @@ def _render_launch_card(
 
         active = get_active_run()
 
+        _render_custom_config_notice("af_launch", active=bool(active), compact=True)
+
         def _validate_and_persist() -> tuple[int, str, Path, Path] | None:
             records, errs = resolve_rows_to_sheet_records(
                 rows=df_to_rows(edited_df),
@@ -570,6 +660,11 @@ def render_new_run_page() -> None:
         "New Run",
         "Select a sequencing run, assign reference panels and ResPro databases per sample, then validate and launch.",
     )
+
+    if toast_msg := st.session_state.pop("af_new_run_toast", None):
+        st.toast(toast_msg)
+
+    _render_custom_config_notice("af_top", active=bool(get_active_run()), compact=False)
 
     catalog = discover_input_catalog()
     if not catalog.panels:

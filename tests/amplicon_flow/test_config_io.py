@@ -13,7 +13,9 @@ from WorkflowHub.apps.amplicon_flow.core.config_io import (
     get_results_dir_config_key,
     parse_workflow_config_schema,
     read_config_yaml,
+    reset_config_to_workflow_defaults,
     resolve_master_regulators,
+    summarize_config_deviations,
     summarize_regulator_state,
     sync_config_with_workflow_defaults,
     update_config_yaml_in_place,
@@ -230,6 +232,52 @@ class TestConfigIO(unittest.TestCase):
             self.assertNotIn("res_dir", synced)
             self.assertNotIn("cons_ivar_min_depth", synced)
             self.assertEqual(synced["consensus_min_depth"], 10)
+
+    def test_reset_to_workflow_defaults_and_deviation_summary(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            wf_cfg = Path(tmp) / "workflow.yaml"
+            active_cfg = Path(tmp) / "active.yaml"
+            wf_cfg.write_text(
+                "# Paths\n"
+                "sample_sheet: default.csv\n"
+                "results_dir: results\n\n"
+                "# Consensus\n"
+                "consensus_min_depth: 10 # min depth\n"
+                "variant_filter_min_allele_frequency: 0.1 # min af\n",
+                encoding="utf-8",
+            )
+            active_cfg.write_text(
+                "sample_sheet: /run/sheet.csv\n"
+                "res_dir: /run/out\n"
+                "consensus_min_depth: 25\n"
+                "variant_filter_min_allele_frequency: 0.10000000000000002\n"
+                "stale_key: true\n",
+                encoding="utf-8",
+            )
+
+            wf_defaults = read_config_yaml(wf_cfg)
+            dev_before = summarize_config_deviations(wf_defaults, read_config_yaml(active_cfg))
+            self.assertFalse(dev_before["is_default"])
+            self.assertEqual(dev_before["modified_count"], 1)  # float noise not flagged
+            self.assertIn("consensus_min_depth", dev_before["modified"])
+            self.assertTrue(dev_before["has_legacy_results_key"])
+
+            reset_config_to_workflow_defaults(config_path=active_cfg, workflow_config_path=wf_cfg)
+            raw = active_cfg.read_text(encoding="utf-8")
+            self.assertIn("# Consensus", raw)
+            self.assertIn("# min depth", raw)
+
+            reset_parsed = read_config_yaml(active_cfg)
+            self.assertEqual(reset_parsed["sample_sheet"], "/run/sheet.csv")
+            self.assertEqual(reset_parsed["results_dir"], "/run/out")
+            self.assertNotIn("res_dir", reset_parsed)
+            self.assertNotIn("stale_key", reset_parsed)
+            self.assertEqual(reset_parsed["consensus_min_depth"], 10)
+
+            dev_after = summarize_config_deviations(wf_defaults, reset_parsed)
+            self.assertTrue(dev_after["is_default"])
+            self.assertEqual(dev_after["modified_count"], 0)
+            self.assertEqual(dev_after["out_of_sync_count"], 0)
 
 
 if __name__ == "__main__":

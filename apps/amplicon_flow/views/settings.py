@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from typing import Any, Iterable
+from typing import Any
 
 import pandas as pd
 import streamlit as st
@@ -14,43 +14,32 @@ from WorkflowHub.apps.amplicon_flow.core.config_io import (
     MasterRegulatorSpec,
     build_duplicated_regions_update,
     build_master_regulator_updates,
-    diff_configs,
     get_results_dir_config_key,
     parse_workflow_config_schema,
     read_config_yaml,
+    reset_config_to_workflow_defaults,
     resolve_master_regulators,
+    summarize_config_deviations,
     summarize_regulator_state,
-    sync_config_with_workflow_defaults,
     update_config_yaml_in_place,
 )
 from WorkflowHub.apps.amplicon_flow.core.paths import get_paths
 from WorkflowHub.apps.amplicon_flow.core.runner import get_active_run
-from WorkflowHub.apps.amplicon_flow.views.ui_helpers import render_page_header
+from WorkflowHub.apps.amplicon_flow.views.ui_helpers import (
+    clear_config_widget_state,
+    render_page_header,
+)
 from WorkflowHub.common.ui import render_step_header
 
 
-def _clear_settings_widget_state(
-    param_keys: Iterable[str] = (),
-    *,
-    clear_all_params: bool = False,
-    clear_regulators: bool = True,
-) -> None:
-    if clear_all_params:
-        for k in [k for k in st.session_state if k.startswith("af_cfg_input_")]:
-            st.session_state.pop(k, None)
-    else:
-        for key in param_keys:
-            st.session_state.pop(f"af_cfg_input_{key}", None)
-    if clear_regulators:
-        for k in [k for k in st.session_state if k.startswith("af_master_reg_")]:
-            st.session_state.pop(k, None)
-        st.session_state.pop("af_master_dup_regions", None)
-
-
-def _regulator_value_changed(spec: MasterRegulatorSpec, current: int | float, chosen: int | float) -> bool:
-    if spec.value_type == "int":
-        return int(current) != int(chosen)
-    return not math.isclose(float(current), float(chosen), rel_tol=0.0, abs_tol=1e-9)
+def _fmt_val(val: Any) -> str:
+    if isinstance(val, bool):
+        return "True" if val else "False"
+    if isinstance(val, float):
+        return f"{val:g}"
+    if isinstance(val, list):
+        return ", ".join(str(x) for x in val)
+    return str(val)
 
 
 def _format_regulator_help(spec: MasterRegulatorSpec) -> str:
@@ -60,6 +49,224 @@ def _format_regulator_help(spec: MasterRegulatorSpec) -> str:
         caps = ", ".join(f"`{k}`" for k in spec.cap_keys)
         text += f"\n\n**Upstream cap:** {caps}"
     return text
+
+
+def _widget_value_for_param(value: Any, default_val: Any) -> Any:
+    """Convert a YAML config value into the exact Python type expected by its Streamlit widget."""
+    effective = default_val if value is None else value
+    if isinstance(default_val, bool) or isinstance(effective, bool):
+        return bool(effective)
+    if isinstance(default_val, int) or (isinstance(effective, int) and not isinstance(effective, bool)):
+        return int(effective)
+    if isinstance(default_val, float) or isinstance(effective, float):
+        return float(effective)
+    if isinstance(default_val, list) or isinstance(effective, list):
+        items = effective if isinstance(effective, list) else [effective]
+        return ", ".join(str(x) for x in items)
+    return "" if effective is None else str(effective)
+
+
+def _sync_widget_state(widget_key: str, expected: Any) -> None:
+    """Assign session_state when missing or stale so Streamlit emits proto.set_value=True."""
+    if widget_key not in st.session_state:
+        st.session_state[widget_key] = expected
+        return
+    cur = st.session_state[widget_key]
+    if isinstance(expected, bool) or isinstance(cur, bool):
+        if type(cur) is not type(expected) or cur != expected:
+            st.session_state[widget_key] = expected
+    elif isinstance(expected, float) and isinstance(cur, (int, float)):
+        if not math.isclose(float(cur), float(expected), rel_tol=0.0, abs_tol=1e-9):
+            st.session_state[widget_key] = expected
+    elif cur != expected:
+        st.session_state[widget_key] = expected
+
+
+def _on_master_regulator_change(spec: MasterRegulatorSpec, widget_key: str) -> None:
+    if widget_key not in st.session_state:
+        return
+    new_val = st.session_state[widget_key]
+    _, wf_defaults = parse_workflow_config_schema()
+    effective_cfg = {**wf_defaults, **read_config_yaml()}
+    updates = build_master_regulator_updates(spec, new_val, effective_cfg)
+    if not updates:
+        return
+    update_config_yaml_in_place(updates)
+    for key, val in updates.items():
+        st.session_state[f"af_cfg_input_{key}"] = _widget_value_for_param(val, wf_defaults.get(key, val))
+    st.session_state["af_settings_toast"] = (
+        f"Updated **{spec.label}** to `{_fmt_val(new_val)}` across {len(updates)} parameter(s)."
+    )
+
+
+def _on_dup_regions_change(widget_key: str) -> None:
+    if widget_key not in st.session_state:
+        return
+    toggled = bool(st.session_state[widget_key])
+    _, wf_defaults = parse_workflow_config_schema()
+    updates = build_duplicated_regions_update(toggled, wf_defaults)
+    if not updates:
+        return
+    new_mapq = updates[DUPLICATED_REGIONS_MAPQ_KEY]
+    update_config_yaml_in_place(updates)
+    st.session_state[f"af_cfg_input_{DUPLICATED_REGIONS_MAPQ_KEY}"] = int(new_mapq)
+    st.session_state["af_settings_toast"] = (
+        f"Set `{DUPLICATED_REGIONS_MAPQ_KEY}` to `{new_mapq}` "
+        + ("(duplicated regions enabled)." if toggled else "(workflow default restored).")
+    )
+
+
+def _on_param_change(key: str, widget_key: str, default_val: Any) -> None:
+    if widget_key not in st.session_state:
+        return
+    raw = st.session_state[widget_key]
+    if isinstance(default_val, bool):
+        val: Any = bool(raw)
+    elif isinstance(default_val, int):
+        val = int(raw)
+    elif isinstance(default_val, float):
+        val = round(float(raw), 6)
+    elif isinstance(default_val, list):
+        parsed = [item.strip() for item in str(raw).split(",") if item.strip()]
+        if not parsed and default_val:
+            st.session_state["af_settings_toast"] = f"`{key}` requires at least one entry; change skipped."
+            st.session_state[widget_key] = _widget_value_for_param(read_config_yaml().get(key), default_val)
+            return
+        val = parsed
+    else:
+        val = str(raw)
+
+    update_config_yaml_in_place({key: val})
+
+
+def _on_path_change(key: str, widget_key: str, legacy_prune: str | None = None) -> None:
+    if widget_key not in st.session_state:
+        return
+    val = str(st.session_state[widget_key]).strip()
+    prune = {legacy_prune} if legacy_prune else set()
+    update_config_yaml_in_place({key: val}, remove_keys=prune)
+
+
+def _render_config_widget(
+    *,
+    key: str,
+    label: str,
+    help_text: str,
+    value: Any,
+    default_val: Any,
+    is_modified: bool,
+    disabled: bool,
+) -> None:
+    widget_key = f"af_cfg_input_{key}"
+    effective = default_val if value is None else value
+    widget_val = _widget_value_for_param(value, default_val)
+    _sync_widget_state(widget_key, widget_val)
+    container_key = f"af_cfg_mod_{key}" if is_modified else f"af_cfg_std_{key}"
+    cb_args = (key, widget_key, default_val)
+
+    with st.container(key=container_key):
+        if isinstance(effective, bool):
+            st.checkbox(
+                label,
+                help=help_text,
+                key=widget_key,
+                disabled=disabled,
+                on_change=_on_param_change,
+                args=cb_args,
+            )
+        elif isinstance(effective, int):
+            st.number_input(
+                label,
+                step=1,
+                help=help_text,
+                key=widget_key,
+                disabled=disabled,
+                on_change=_on_param_change,
+                args=cb_args,
+            )
+        elif isinstance(effective, float):
+            step = 0.01 if abs(float(effective)) < 1.0 else 0.1
+            st.number_input(
+                label,
+                step=step,
+                format="%.4g",
+                help=help_text,
+                key=widget_key,
+                disabled=disabled,
+                on_change=_on_param_change,
+                args=cb_args,
+            )
+        elif isinstance(effective, list):
+            st.text_input(
+                label,
+                help=(help_text + " " if help_text else "") + "(Comma-separated list)",
+                key=widget_key,
+                disabled=disabled,
+                on_change=_on_param_change,
+                args=cb_args,
+            )
+        else:
+            st.text_input(
+                label,
+                help=help_text,
+                key=widget_key,
+                disabled=disabled,
+                on_change=_on_param_change,
+                args=cb_args,
+            )
+
+
+def _render_status_and_reset_bar(
+    deviations: dict[str, Any],
+    active_run: bool,
+) -> None:
+    is_default = deviations["is_default"]
+    mod_count = deviations["modified_count"]
+    out_of_sync = deviations["out_of_sync_count"]
+
+    container_key = "af_default_cfg_banner" if is_default else "af_custom_cfg_banner"
+    with st.container(key=container_key):
+        c_msg, c_btn = st.columns([3.4, 1], vertical_alignment="center")
+        if is_default:
+            with c_msg:
+                st.caption("✓ All parameters match workflow defaults · Changes save automatically to `config.yaml`.")
+            with c_btn:
+                st.button(
+                    "Reset to defaults",
+                    key="af_settings_reset_btn",
+                    icon=":material/restart_alt:",
+                    width="stretch",
+                    disabled=True,
+                    help="Active config already matches workflow defaults.",
+                )
+            return
+
+        parts: list[str] = []
+        if mod_count:
+            parts.append(f"**{mod_count}** parameter{'s' if mod_count != 1 else ''} modified")
+        if out_of_sync:
+            parts.append(f"**{out_of_sync}** out-of-sync key{'s' if out_of_sync != 1 else ''}")
+        summary = " and ".join(parts)
+
+        with c_msg:
+            st.markdown(
+                f":material/tune: **Custom configuration active** — {summary} vs workflow defaults. "
+                "Changes save automatically."
+            )
+        with c_btn:
+            if st.button(
+                "Reset to defaults",
+                key="af_settings_reset_btn",
+                icon=":material/restart_alt:",
+                type="primary",
+                width="stretch",
+                disabled=active_run,
+                help="Reset all tool parameters to workflow defaults (keeps sample_sheet and results directory).",
+            ):
+                reset_config_to_workflow_defaults()
+                clear_config_widget_state(clear_all_params=True, clear_regulators=True)
+                st.session_state["af_settings_toast"] = "Reset `config.yaml` to workflow defaults."
+                st.rerun()
 
 
 def _render_master_regulators_card(
@@ -73,100 +280,117 @@ def _render_master_regulators_card(
         return
 
     effective_cfg = {**wf_defaults, **active_cfg}
-    chosen_values: dict[str, int | float] = {}
-    states: dict[str, dict[str, Any]] = {}
-    any_actionable = False
 
     with st.container(border=True):
         render_step_header("Master Regulators")
         st.caption(
-            "Adjust shared thresholds across multiple pipeline tools at once. "
-            "Changes save directly to `config.yaml` and update the tool sections below."
+            "Adjust shared thresholds across multiple pipeline tools at once — changes write directly to `config.yaml`."
         )
 
         if regulators:
             cols = st.columns(len(regulators))
             for col, spec in zip(cols, regulators):
                 state = summarize_regulator_state(spec, effective_cfg)
-                states[spec.id] = state
+                wf_state = summarize_regulator_state(spec, wf_defaults)
+                wf_val = wf_state["value"]
+
+                if spec.value_type == "int":
+                    val_differs = int(state["value"]) != int(wf_val)
+                else:
+                    val_differs = not math.isclose(float(state["value"]), float(wf_val), rel_tol=0.0, abs_tol=1e-9)
+                is_modified = (not state["is_synced"]) or val_differs
+
+                label = (
+                    f"{spec.label} :orange-badge[Modified]"
+                    if is_modified
+                    else spec.label
+                )
                 help_text = _format_regulator_help(spec)
                 widget_key = f"af_master_reg_{spec.id}"
+                box_key = f"af_cfg_mod_reg_{spec.id}" if is_modified else f"af_cfg_std_reg_{spec.id}"
 
                 with col:
-                    if spec.value_type == "int":
-                        chosen: int | float = int(
+                    with st.container(key=box_key):
+                        if spec.value_type == "int":
+                            _sync_widget_state(widget_key, int(state["value"]))
                             st.number_input(
-                                spec.label,
+                                label,
                                 min_value=int(spec.min_value),
                                 max_value=int(spec.max_value) if spec.max_value is not None else None,
-                                value=int(state["value"]),
                                 step=int(spec.step),
                                 help=help_text,
                                 key=widget_key,
                                 disabled=active_run,
+                                on_change=_on_master_regulator_change,
+                                args=(spec, widget_key),
                             )
-                        )
-                    else:
-                        chosen = float(
+                        else:
+                            _sync_widget_state(widget_key, float(state["value"]))
                             st.number_input(
-                                spec.label,
+                                label,
                                 min_value=float(spec.min_value),
                                 max_value=float(spec.max_value) if spec.max_value is not None else None,
-                                value=float(state["value"]),
                                 step=float(spec.step),
                                 format="%.4g",
                                 help=help_text,
                                 key=widget_key,
                                 disabled=active_run,
+                                on_change=_on_master_regulator_change,
+                                args=(spec, widget_key),
                             )
-                        )
-                    chosen_values[spec.id] = chosen
 
-                    changed = _regulator_value_changed(spec, state["value"], chosen)
-                    actionable = changed or not state["is_synced"]
-                    if actionable:
-                        any_actionable = True
+                        if not state["targets_synced"]:
+                            mixed = ", ".join(_fmt_val(v) for v in state["distinct_values"])
+                            st.caption(f"Mixed: {mixed} (default: {_fmt_val(wf_val)})")
+                            if st.button(
+                                f"Sync all to {_fmt_val(state['value'])}",
+                                key=f"af_master_sync_{spec.id}",
+                                width="stretch",
+                                disabled=active_run,
+                            ):
+                                updates = build_master_regulator_updates(spec, state["value"], effective_cfg)
+                                update_config_yaml_in_place(updates)
+                                for k, v in updates.items():
+                                    st.session_state[f"af_cfg_input_{k}"] = _widget_value_for_param(
+                                        v, wf_defaults.get(k, v)
+                                    )
+                                st.session_state["af_settings_toast"] = (
+                                    f"Synced **{spec.label}** to `{_fmt_val(state['value'])}` "
+                                    f"across {len(updates)} parameter(s)."
+                                )
+                                st.rerun()
+                        elif state["cap_exceeded"]:
+                            st.caption(f"Upstream cap > {_fmt_val(state['value'])}")
+                        elif val_differs:
+                            st.caption(f"Default: {_fmt_val(wf_val)} · {len(spec.target_keys)} params")
+                        else:
+                            st.caption(f"Default · {len(spec.target_keys)} params")
 
-                    if state["is_synced"]:
-                        st.caption(f"Synced · {len(spec.target_keys)} params")
-                    elif not state["targets_synced"]:
-                        mixed = ", ".join(f"{v:g}" for v in state["distinct_values"])
-                        st.caption(f"Mixed: {mixed}")
-                    else:
-                        st.caption(f"Upstream cap > {state['value']:g}")
+        if has_mapq_toggle:
+            if regulators:
+                st.divider()
+            default_mapq = int(wf_defaults.get(DUPLICATED_REGIONS_MAPQ_KEY, 15))
+            try:
+                current_mapq = int(effective_cfg.get(DUPLICATED_REGIONS_MAPQ_KEY, default_mapq))
+            except (TypeError, ValueError):
+                current_mapq = default_mapq
+            currently_duplicated = current_mapq == 0
+            mapq_modified = current_mapq != default_mapq
+            dup_box_key = "af_cfg_mod_dup_regions" if mapq_modified else "af_cfg_std_dup_regions"
+            dup_label = (
+                "Do you expect duplicated regions? :orange-badge[Modified]"
+                if mapq_modified
+                else "Do you expect duplicated regions?"
+            )
 
-                    btn_label = "Sync" if (not state["is_synced"] and not changed) else "Apply"
-                    if st.button(
-                        btn_label,
-                        key=f"af_master_apply_{spec.id}",
-                        type="primary" if changed else "secondary",
-                        width="stretch",
-                        disabled=active_run or not actionable,
-                    ):
-                        updates = build_master_regulator_updates(spec, chosen, effective_cfg)
-                        update_config_yaml_in_place(updates)
-                        _clear_settings_widget_state(updates.keys(), clear_regulators=True)
-                        st.session_state["af_settings_toast"] = (
-                            f"Updated **{spec.label}** to `{chosen:g}` across {len(updates)} parameter(s)."
-                        )
-                        st.rerun()
-
-            st.divider()
-        dup_col, action_col = st.columns([3, 1], vertical_alignment="center")
-        with dup_col:
-            if has_mapq_toggle:
-                default_mapq = int(wf_defaults.get(DUPLICATED_REGIONS_MAPQ_KEY, 15))
-                try:
-                    current_mapq = int(effective_cfg.get(DUPLICATED_REGIONS_MAPQ_KEY, default_mapq))
-                except (TypeError, ValueError):
-                    current_mapq = default_mapq
-                currently_duplicated = current_mapq == 0
-
-                toggled = st.toggle(
-                    "Do you expect duplicated regions?",
-                    value=currently_duplicated,
+            with st.container(key=dup_box_key):
+                _sync_widget_state("af_master_dup_regions", currently_duplicated)
+                st.toggle(
+                    dup_label,
                     key="af_master_dup_regions",
                     disabled=active_run,
+                    on_change=_on_dup_regions_change,
+                    args=("af_master_dup_regions",),
                     help=(
                         f"Sets `{DUPLICATED_REGIONS_MAPQ_KEY}` to `0` so multi-mapping reads in unmasked "
                         "duplicated viral regions (e.g., inverted or terminal repeats where BWA MEM assigns "
@@ -174,132 +398,16 @@ def _render_master_regulators_card(
                         "Masking one repeat copy in the reference FASTA is generally preferred when possible."
                     ),
                 )
-                if toggled != currently_duplicated:
-                    updates = build_duplicated_regions_update(toggled, wf_defaults)
-                    if updates:
-                        new_mapq = updates[DUPLICATED_REGIONS_MAPQ_KEY]
-                        update_config_yaml_in_place(updates)
-                        _clear_settings_widget_state(updates.keys(), clear_regulators=True)
-                        st.session_state["af_settings_toast"] = (
-                            f"Set `{DUPLICATED_REGIONS_MAPQ_KEY}` to `{new_mapq}` "
-                            + ("(duplicated regions enabled)." if toggled else "(workflow default restored).")
-                        )
-                        st.rerun()
-
                 if currently_duplicated:
-                    st.caption(f"Active: `{DUPLICATED_REGIONS_MAPQ_KEY} = 0` (multi-mapping reads retained)")
-                elif current_mapq == default_mapq:
-                    st.caption(f"Current: `{DUPLICATED_REGIONS_MAPQ_KEY} = {current_mapq}` (workflow default)")
-                else:
-                    st.caption(f"Current: `{DUPLICATED_REGIONS_MAPQ_KEY} = {current_mapq}` (custom)")
-
-        with action_col:
-            if regulators and st.button(
-                f"Apply all {len(regulators)}",
-                key="af_master_apply_all",
-                type="primary" if any_actionable else "secondary",
-                width="stretch",
-                disabled=active_run or not any_actionable,
-                help="Apply all master regulator values to their linked parameters in config.yaml.",
-            ):
-                combined: dict[str, int | float] = {}
-                for spec in regulators:
-                    combined.update(
-                        build_master_regulator_updates(spec, chosen_values[spec.id], effective_cfg)
+                    st.caption(
+                        f"Active: `{DUPLICATED_REGIONS_MAPQ_KEY} = 0` (multi-mapping reads retained; default: {default_mapq})"
                     )
-                update_config_yaml_in_place(combined)
-                _clear_settings_widget_state(combined.keys(), clear_regulators=True)
-                st.session_state["af_settings_toast"] = (
-                    f"Applied all {len(regulators)} master regulators ({len(combined)} parameter(s) updated)."
-                )
-                st.rerun()
-
-
-def _render_config_widget(key: str, label: str, help_text: str, value: Any, default_val: Any = None) -> Any:
-    widget_key = f"af_cfg_input_{key}"
-    effective = default_val if value is None else value
-
-    if isinstance(effective, bool):
-        return st.checkbox(label, value=bool(effective), help=help_text, key=widget_key)
-    if isinstance(effective, int):
-        return int(st.number_input(label, value=int(effective), step=1, help=help_text, key=widget_key))
-    if isinstance(effective, float):
-        step = 0.01 if abs(float(effective)) < 1.0 else 0.1
-        return float(
-            st.number_input(
-                label,
-                value=float(effective),
-                step=step,
-                format="%.4g",
-                help=help_text,
-                key=widget_key,
-            )
-        )
-    if isinstance(effective, list):
-        joined = ", ".join(str(x) for x in effective)
-        raw = st.text_input(
-            label,
-            value=joined,
-            help=(help_text + " " if help_text else "") + "(Comma-separated list)",
-            key=widget_key,
-        )
-        return [item.strip() for item in raw.split(",") if item.strip()]
-    return st.text_input(label, value="" if effective is None else str(effective), help=help_text, key=widget_key)
-
-
-def _render_diff_card(diff: dict[str, Any], active_run: bool) -> None:
-    modified = diff["modified"]
-    missing = diff["missing_in_active"]
-    only_active = diff["only_in_active"]
-    if not (modified or missing or only_active):
-        st.caption("✓ Active config is in sync with the workflow's base `config.yaml`.")
-        return
-
-    rows = [
-        {"Parameter": k, "Status": "New in workflow", "Workflow default": repr(v), "Active value": "—"}
-        for k, v in missing.items()
-    ] + [
-        {
-            "Parameter": k,
-            "Status": "Modified",
-            "Workflow default": repr(v["default"]),
-            "Active value": repr(v["active"]),
-        }
-        for k, v in modified.items()
-    ] + [
-        {"Parameter": k, "Status": "Only in active config", "Workflow default": "—", "Active value": repr(v)}
-        for k, v in only_active.items()
-    ]
-
-    with st.expander(f"Diff vs workflow default config ({len(rows)} difference(s))", expanded=False):
-        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
-        c1, c2 = st.columns(2)
-        with c1:
-            if st.button(
-                "Sync missing defaults & prune obsolete keys",
-                width="stretch",
-                disabled=active_run or (not missing and not only_active),
-                help="Adds keys introduced in the workflow config and removes obsolete keys while keeping your customized values.",
-            ):
-                res = sync_config_with_workflow_defaults(reset_all=False, prune_removed=True)
-                _clear_settings_widget_state((*missing.keys(), *only_active.keys()), clear_regulators=True)
-                st.session_state["af_settings_toast"] = (
-                    f"Synced {res['updated']} new key(s), pruned {res['removed']} obsolete key(s)."
-                )
-                st.rerun()
-        with c2:
-            if st.button(
-                "Reset all parameters to workflow defaults",
-                width="stretch",
-                disabled=active_run,
-                help="Resets all tool parameters to match the workflow's base config.yaml (keeps sample_sheet and results directory).",
-            ):
-                res = sync_config_with_workflow_defaults(reset_all=True, prune_removed=True)
-                _clear_settings_widget_state(clear_all_params=True, clear_regulators=True)
-                st.session_state["af_settings_toast"] = (
-                    f"Reset {res['updated']} parameter(s) to workflow defaults."
-                )
-                st.rerun()
+                elif mapq_modified:
+                    st.caption(
+                        f"Custom: `{DUPLICATED_REGIONS_MAPQ_KEY} = {current_mapq}` (default: {default_mapq})"
+                    )
+                else:
+                    st.caption(f"Default: `{DUPLICATED_REGIONS_MAPQ_KEY} = {default_mapq}`")
 
 
 def render_settings_page() -> None:
@@ -307,8 +415,8 @@ def render_settings_page() -> None:
     render_page_header(
         "Pipeline Settings",
         (
-            f"Schema loaded from <code>{paths.display_rel(paths.workflow_config)}</code>; "
-            f"saves to <code>{paths.display_rel(paths.config_file)}</code>."
+            f"Live editor for <code>{paths.display_rel(paths.config_file)}</code> "
+            f"(defaults from <code>{paths.display_rel(paths.workflow_config)}</code>)."
         ),
         subtitle_is_html=True,
     )
@@ -316,100 +424,101 @@ def render_settings_page() -> None:
     if toast_msg := st.session_state.pop("af_settings_toast", None):
         st.toast(toast_msg)
 
-    active = get_active_run()
+    active = bool(get_active_run())
     if active:
-        st.info("Saving settings is paused while a pipeline run is active.")
+        st.info("Settings are read-only while a pipeline run is active.")
 
     sections, wf_defaults = parse_workflow_config_schema()
     active_cfg = read_config_yaml()
-    diff = diff_configs(wf_defaults, active_cfg)
+    deviations = summarize_config_deviations(wf_defaults, active_cfg)
+    modified_map = deviations["modified"]
 
-    _render_master_regulators_card(wf_defaults, active_cfg, active_run=bool(active))
-    _render_diff_card(diff, active_run=bool(active))
+    _render_status_and_reset_bar(deviations, active_run=active)
+    _render_master_regulators_card(wf_defaults, active_cfg, active_run=active)
 
     results_key = get_results_dir_config_key(wf_defaults)
     legacy_results_key = "res_dir" if results_key == "results_dir" else "results_dir"
+    prune_legacy = legacy_results_key if legacy_results_key not in wf_defaults else None
     current_results_val = active_cfg.get(
         results_key,
         active_cfg.get(legacy_results_key, wf_defaults.get(results_key, "")),
     )
 
-    edited_values: dict[str, Any] = {}
     rendered_keys: set[str] = set(PATH_KEYS)
 
-    with st.form("af_full_config_form"):
-        with st.expander(f"Paths (`sample_sheet` & `{results_key}`)", expanded=False):
-            p1, p2 = st.columns(2)
-            with p1:
-                edited_values["sample_sheet"] = st.text_input(
-                    "Sample sheet path",
-                    value=str(active_cfg.get("sample_sheet", wf_defaults.get("sample_sheet", ""))),
-                    help="Normally updated automatically when launching a run.",
-                )
-            with p2:
-                edited_values[results_key] = st.text_input(
-                    f"Results directory (`{results_key}`)",
-                    value=str(current_results_val),
-                    help="Normally updated automatically when launching a run.",
-                )
-
-        for section in sections:
-            badges: list[str] = []
-            sec_new = sum(1 for f in section.fields if f.key in diff["missing_in_active"])
-            sec_mod = sum(1 for f in section.fields if f.key in diff["modified"])
-            if sec_new:
-                badges.append(f"{sec_new} new")
-            if sec_mod:
-                badges.append(f"{sec_mod} modified")
-            title = f"{section.title}  ({', '.join(badges)})" if badges else section.title
-
-            with st.expander(title, expanded=False):
-                cols = st.columns(2)
-                for f_idx, field in enumerate(section.fields):
-                    rendered_keys.add(field.key)
-                    cur_val = active_cfg.get(field.key, field.default)
-                    help_parts = [field.help_text] if field.help_text else []
-                    if field.key in diff["missing_in_active"]:
-                        help_parts.append(f"New in workflow config (default: {field.default!r}).")
-                    elif field.key in diff["modified"]:
-                        help_parts.append(f"Workflow default: {field.default!r}.")
-                    with cols[f_idx % 2]:
-                        edited_values[field.key] = _render_config_widget(
-                            key=field.key,
-                            label=f"`{field.key}`",
-                            help_text=" ".join(help_parts),
-                            value=cur_val,
-                            default_val=field.default,
-                        )
-
-        only_in_active = [k for k in active_cfg if k not in rendered_keys]
-        if only_in_active:
-            with st.expander(
-                f"Active-only parameters not in workflow config ({len(only_in_active)})",
-                expanded=False,
-            ):
-                cols = st.columns(2)
-                for f_idx, key in enumerate(only_in_active):
-                    with cols[f_idx % 2]:
-                        edited_values[key] = _render_config_widget(
-                            key=key,
-                            label=f"`{key}`",
-                            help_text="Present in active config.yaml but not in workflow base config.yaml.",
-                            value=active_cfg[key],
-                        )
-
-        st.markdown("")
-        if st.form_submit_button("Save `config.yaml`", type="primary", disabled=bool(active)):
-            prune = {legacy_results_key} if legacy_results_key not in wf_defaults else set()
-            update_config_yaml_in_place(edited_values, remove_keys=prune)
-            _clear_settings_widget_state(clear_regulators=True)
-            st.session_state["af_settings_toast"] = (
-                f"Saved {len(edited_values)} settings to `{paths.display_rel(paths.config_file)}`."
+    with st.expander(f"Paths (`sample_sheet` & `{results_key}`)", expanded=False, key="af_cfg_sec_paths"):
+        p1, p2 = st.columns(2)
+        with p1:
+            _sync_widget_state(
+                "af_cfg_path_sample_sheet",
+                str(active_cfg.get("sample_sheet", wf_defaults.get("sample_sheet", ""))),
             )
-            st.rerun()
+            st.text_input(
+                "Sample sheet path",
+                key="af_cfg_path_sample_sheet",
+                disabled=active,
+                on_change=_on_path_change,
+                args=("sample_sheet", "af_cfg_path_sample_sheet", None),
+                help="Updated automatically when launching a run.",
+            )
+        with p2:
+            path_res_key = f"af_cfg_path_{results_key}"
+            _sync_widget_state(path_res_key, str(current_results_val))
+            st.text_input(
+                f"Results directory (`{results_key}`)",
+                key=path_res_key,
+                disabled=active,
+                on_change=_on_path_change,
+                args=(results_key, path_res_key, prune_legacy),
+                help="Updated automatically when launching a run.",
+            )
+
+    for sec_idx, section in enumerate(sections):
+        sec_mod = sum(1 for f in section.fields if f.key in modified_map)
+        title = (
+            f"{section.title}  :orange-badge[{sec_mod} modified]"
+            if sec_mod
+            else section.title
+        )
+
+        with st.expander(title, expanded=False, key=f"af_cfg_sec_{sec_idx}"):
+            cols = st.columns(2)
+            for f_idx, field in enumerate(section.fields):
+                rendered_keys.add(field.key)
+                cur_val = active_cfg.get(field.key, field.default)
+                is_mod = field.key in modified_map
+                label = (
+                    f"`{field.key}` :orange-badge[default: {_fmt_val(field.default)}]"
+                    if is_mod
+                    else f"`{field.key}`"
+                )
+                help_parts = [field.help_text] if field.help_text else []
+                if is_mod:
+                    help_parts.append(f"Workflow default: {field.default!r}.")
+                with cols[f_idx % 2]:
+                    _render_config_widget(
+                        key=field.key,
+                        label=label,
+                        help_text=" ".join(help_parts),
+                        value=cur_val,
+                        default_val=field.default,
+                        is_modified=is_mod,
+                        disabled=active,
+                    )
 
     st.markdown("")
-    with st.expander("Project structure (startup paths)", expanded=False):
+    with st.expander("View raw `config.yaml`", expanded=False, key="af_cfg_sec_raw"):
+        if paths.config_file.is_file():
+            st.caption(f"Live contents of `{paths.display_rel(paths.config_file)}`")
+            st.code(
+                paths.config_file.read_text(encoding="utf-8"),
+                language="yaml",
+                line_numbers=True,
+            )
+        else:
+            st.info(f"Config file does not exist yet: `{paths.display_rel(paths.config_file)}`.")
+
+    with st.expander("Project structure (startup paths)", expanded=False, key="af_cfg_sec_project_paths"):
         path_rows = [
             {"Setting": "Workspace root", "Path": str(paths.workspace_root)},
             {"Setting": "Snakefile", "Path": str(paths.snakefile)},

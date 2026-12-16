@@ -1084,3 +1084,26 @@ div[data-testid="stVerticalBlockBorderWrapper"] {
   opacity: 0 !important;
   pointer-events: none !important;
 }
+
+/* AmpliconFlow Settings: highlight controls modified from workflow defaults */
+[class*="st-key-af_cfg_mod_"] {
+  background-color: #FFFBEB;
+  border-left: 3px solid #D97706;
+  border-radius: 8px;
+  padding: 0.45rem 0.65rem 0.35rem 0.65rem;
+}
+
+[class*="st-key-af_cfg_mod_"] [data-baseweb="input"],
+[class*="st-key-af_cfg_mod_"] [data-baseweb="base-input"] {
+  border-color: #F59E0B !important;
+}
+
+/* AmpliconFlow custom-config notice banner (Settings & New Run) */
+.st-key-af_custom_cfg_banner {
+  background-color: #FFFBEB;
+  border: 1px solid #FCD34D;
+  border-left: 4px solid #D97706;
+  border-radius: 10px;
+  padding: 0.65rem 0.95rem;
+  margin-bottom: 0.75rem;
+}
