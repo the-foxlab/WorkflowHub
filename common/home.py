@@ -6,8 +6,9 @@ from dataclasses import dataclass
 
 import streamlit as st
 
-from WorkflowHub.common.assets import load_logo_data_uri
+from WorkflowHub.common.assets import load_logo_data_uri, load_svg_icon
 
+WORKFLOWHUB_GITHUB_URL = "https://github.com/the-foxlab/WorkflowHub"
 RESISTANCE_PROFILER_URL = "https://resistanceprofiler.uniklinik-freiburg.de/"
 
 
@@ -17,6 +18,8 @@ class _HubTile:
     title: str
     face_html: str
     description: str
+    github_url: str
+    github_label: str
     app_id: str | None = None
     external_url: str | None = None
 
@@ -31,6 +34,8 @@ HUB_TILES: tuple[_HubTile, ...] = (
             "databases per sample, launch and monitor Snakemake runs, and browse interactive "
             "summary reports."
         ),
+        github_url="https://github.com/the-foxlab/AmpliconFlow",
+        github_label="the-foxlab/AmpliconFlow",
         app_id="amplicon_flow",
     ),
     _HubTile(
@@ -41,6 +46,8 @@ HUB_TILES: tuple[_HubTile, ...] = (
             "External web portal hosted by Universitätsklinikum Freiburg for viral "
             "antiviral resistance profiling. Opens in a new browser tab."
         ),
+        github_url="https://github.com/the-foxlab/ResistanceProfiler",
+        github_label="the-foxlab/ResistanceProfiler",
         external_url=RESISTANCE_PROFILER_URL,
     ),
     _HubTile(
@@ -52,6 +59,8 @@ HUB_TILES: tuple[_HubTile, ...] = (
             "using an interactive 96-well index plate selector, bulk sample-name paste, "
             "and auto-synced BCL Convert settings."
         ),
+        github_url="https://github.com/the-foxlab/WorkflowHub/tree/main/apps/sample_sheet_generator",
+        github_label="the-foxlab/WorkflowHub",
         app_id="sample_sheet_generator",
     ),
     _HubTile(
@@ -62,6 +71,8 @@ HUB_TILES: tuple[_HubTile, ...] = (
             "Visualize allele frequencies across VCF files as a genomic heatmap with "
             "automatic reference FASTA matching, GFF3 gene annotations, and hierarchical clustering."
         ),
+        github_url="https://github.com/jonas-fuchs/virHEAT",
+        github_label="jonas-fuchs/virHEAT",
         app_id="virheat",
     ),
 )
@@ -130,6 +141,15 @@ def _render_tile(tile: _HubTile) -> None:
             st.caption(tile.description)
             if tile.external_url:
                 st.caption(tile.external_url)
+            if tile.github_url:
+                gh_svg = load_svg_icon("github")
+                st.markdown(
+                    f'<a class="hub-popover-gh" href="{tile.github_url}" target="_blank" '
+                    f'rel="noopener noreferrer">{gh_svg}'
+                    f'<span>{tile.github_label}</span>'
+                    f'<span class="hub-popover-gh-ext">↗</span></a>',
+                    unsafe_allow_html=True,
+                )
 
 
 def render_home_page() -> None:
@@ -160,3 +180,17 @@ def render_home_page() -> None:
         for col, tile in zip(st.columns(cols_per_row, gap="large"), row_tiles):
             with col:
                 _render_tile(tile)
+
+    gh_svg = load_svg_icon("github")
+    st.markdown(
+        f"""
+        <div class="hub-footer">
+          <a class="hub-footer-link" href="{WORKFLOWHUB_GITHUB_URL}" target="_blank" rel="noopener noreferrer">
+            {gh_svg}
+            <span>the-foxlab/WorkflowHub</span>
+            <span class="hub-ext-arrow">↗</span>
+          </a>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )

@@ -10,6 +10,8 @@ import streamlit as st
 
 from WorkflowHub.common.assets import load_logo_data_uri, load_svg_icon
 
+WORKFLOWHUB_GITHUB_URL = "https://github.com/the-foxlab/WorkflowHub"
+
 
 @dataclass(frozen=True)
 class NavItem:
@@ -96,6 +98,20 @@ def render_app_sidebar(
 
         if footer is not None:
             footer()
+
+        gh_svg = load_svg_icon("github")
+        st.markdown(
+            f"""
+            <div class="rail-hub-footer">
+              <a class="rail-github-link" href="{WORKFLOWHUB_GITHUB_URL}" target="_blank" rel="noopener noreferrer">
+                {gh_svg}
+                <span>the-foxlab/WorkflowHub</span>
+                <span class="rail-github-ext">↗</span>
+              </a>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
 
 
 def render_page_header(
