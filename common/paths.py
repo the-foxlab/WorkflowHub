@@ -49,12 +49,12 @@ def load_project_yaml(
     argv: Sequence[str] | None = None,
     env: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
-    """Load optional --project-config / CVG_PROJECT_CONFIG YAML mapping."""
+    """Load optional --project-config / WORKFLOWHUB_PROJECT_CONFIG YAML mapping."""
     environ = os.environ if env is None else env
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument("--project-config", default=None)
     args, _ = parser.parse_known_args(list(argv) if argv is not None else [])
-    cfg_path = args.project_config or environ.get("CVG_PROJECT_CONFIG")
+    cfg_path = args.project_config or environ.get("WORKFLOWHUB_PROJECT_CONFIG")
     if cfg_path:
         cfg_file = Path(cfg_path).expanduser()
         if cfg_file.is_file():
@@ -84,22 +84,22 @@ def build_workspace_paths(
         return None
 
     workspace_root = resolve_opt(
-        _pick(args.workspace_root, "CVG_WORKSPACE_ROOT", "workspace_root"),
+        _pick(args.workspace_root, "WORKFLOWHUB_WORKSPACE_ROOT", "workspace_root"),
         Path.cwd(),
         DEFAULT_WORKSPACE_ROOT,
     ).resolve()
     input_dir = resolve_opt(
-        _pick(args.input_dir, "CVG_INPUT_DIR", "input_dir"),
+        _pick(args.input_dir, "WORKFLOWHUB_INPUT_DIR", "input_dir"),
         workspace_root,
         workspace_root / "input",
     )
     ref_dir = resolve_opt(
-        _pick(args.ref_dir, "CVG_REF_DIR", "ref_dir"),
+        _pick(args.ref_dir, "WORKFLOWHUB_REF_DIR", "ref_dir"),
         workspace_root,
         input_dir / "amplicon_flow" / "fasta_references",
     )
     results_dir = resolve_opt(
-        _pick(args.results_dir, "CVG_RESULTS_DIR", "results_dir"),
+        _pick(args.results_dir, "WORKFLOWHUB_RESULTS_DIR", "results_dir"),
         workspace_root,
         workspace_root / "results" / "amplicon_flow",
     )

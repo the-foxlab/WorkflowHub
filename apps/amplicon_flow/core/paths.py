@@ -24,13 +24,13 @@ AMPLICON_FLOW_DIR = Path(__file__).resolve().parents[1]
 VALID_SAMPLE_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 
 _PATH_OPTION_SPECS: tuple[tuple[str, str, str, str], ...] = (
-    ("snakefile", "--snakefile", "CVG_SNAKEFILE", "snakefile"),
-    ("workflow_config", "--workflow-config", "CVG_WORKFLOW_CONFIG", "workflow_config"),
-    ("fastq_dir", "--fastq-dir", "CVG_FASTQ_DIR", "fastq_dir"),
-    ("bed_dir", "--bed-dir", "CVG_BED_DIR", "bed_dir"),
-    ("respro_dir", "--respro-dir", "CVG_RESPRO_DIR", "respro_dir"),
-    ("sample_sheets_dir", "--sample-sheets-dir", "CVG_SAMPLE_SHEETS_DIR", "sample_sheets_dir"),
-    ("config_file", "--config-file", "CVG_CONFIG_FILE", "config_file"),
+    ("snakefile", "--snakefile", "WORKFLOWHUB_SNAKEFILE", "snakefile"),
+    ("workflow_config", "--workflow-config", "WORKFLOWHUB_WORKFLOW_CONFIG", "workflow_config"),
+    ("fastq_dir", "--fastq-dir", "WORKFLOWHUB_FASTQ_DIR", "fastq_dir"),
+    ("bed_dir", "--bed-dir", "WORKFLOWHUB_BED_DIR", "bed_dir"),
+    ("respro_dir", "--respro-dir", "WORKFLOWHUB_RESPRO_DIR", "respro_dir"),
+    ("sample_sheets_dir", "--sample-sheets-dir", "WORKFLOWHUB_SAMPLE_SHEETS_DIR", "sample_sheets_dir"),
+    ("config_file", "--config-file", "WORKFLOWHUB_CONFIG_FILE", "config_file"),
 )
 
 
@@ -63,16 +63,13 @@ class ProjectPaths:
 
 
 def _default_snakefile(workspace_root: Path) -> Path:
-    """Return the default AmpliconFlow Snakefile path, falling back to legacy checkouts."""
+    """Return the default AmpliconFlow Snakefile path."""
     canonical = workspace_root / "pipelines" / "AmpliconFlow" / "workflow" / "Snakefile"
     if canonical.is_file():
         return canonical
-    for candidate in (
-        workspace_root / "pipelines" / "CVG_Amplicon_Flow" / "workflow" / "Snakefile",
-        workspace_root / "pipelines" / "CVG_Amplicon_Flow" / "Snakefile",
-    ):
-        if candidate.is_file():
-            return candidate
+    flat_fallback = workspace_root / "pipelines" / "AmpliconFlow" / "Snakefile"
+    if flat_fallback.is_file():
+        return flat_fallback
     return canonical
 
 
@@ -87,11 +84,7 @@ def _default_workflow_config(snakefile: Path) -> Path:
 
 
 def _default_snakemake_conda_env() -> str:
-    """Return the default Snakemake Conda env, preserving existing legacy env installs."""
-    for env_name in ("ampliconflow_base", "cvg_amp_flow_base"):
-        for base in (Path.home() / ".conda" / "envs", Path("/opt/miniconda3/envs")):
-            if (base / env_name).is_dir():
-                return env_name
+    """Return the default Snakemake Conda environment name."""
     return "ampliconflow_base"
 
 
@@ -141,13 +134,13 @@ def build_project_paths(
         for key, default_path in defaults.items()
     }
 
-    raw_max_cores = _pick(args.max_cores, "CVG_MAX_CORES", "max_cores")
+    raw_max_cores = _pick(args.max_cores, "WORKFLOWHUB_MAX_CORES", "max_cores")
     try:
         max_cores = max(1, int(raw_max_cores)) if raw_max_cores is not None else 45
     except (TypeError, ValueError):
         max_cores = 45
 
-    raw_snakemake_env = _pick(args.snakemake_env, "CVG_SNAKEMAKE_ENV", "snakemake_conda_env")
+    raw_snakemake_env = _pick(args.snakemake_env, "WORKFLOWHUB_SNAKEMAKE_ENV", "snakemake_conda_env")
     snakemake_conda_env = (
         str(raw_snakemake_env).strip()
         if raw_snakemake_env is not None

@@ -1,79 +1,153 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Idempotent workspace installer for FoxLab WorkflowHub & AmpliconFlow.
+# Interactive, idempotent workspace installer for FoxLab WorkflowHub.
 #
-# Creates the expected directory structure in the current working directory
-# (or an optional target directory), clones the AmpliconFlow Snakemake
-# pipeline, seeds an initial config.yaml if absent, and creates both separated
-# Conda environments:
-#   1. Web UI environment (default: hub_env) from WorkflowHub/hub_env.yaml
-#   2. AmpliconFlow Snakemake environment (default: ampliconflow_base) from
-#      pipelines/AmpliconFlow/workflow/envs/base.yaml
+# Guides you through:
+#   1. Choosing which external pipeline apps to install (all / some / none)
+#   2. Creating separated Conda environments (hub_env + selected app envs)
+#   3. Creating the standard workspace folder layout and seeding default configs
 #
 # Existing files, directories, repositories, and Conda environments are never
 # overwritten.
 #
 # Usage:
 #   ./WorkflowHub/install.sh [TARGET_DIR]
-#   ./WorkflowHub/install.sh --dir /path/to/workspace --repo-url https://...
+#   ./WorkflowHub/install.sh --dir /path/to/workspace
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TARGET_DIR="$(pwd)"
-REPO_URL="${AMPLICONFLOW_REPO_URL:-https://github.com/the-foxlab/AmpliconFlow.git}"
-UI_ENV_NAME="${CVG_UI_CONDA_ENV:-hub_env}"
-SNAKEMAKE_ENV_NAME="${CVG_SNAKEMAKE_ENV:-ampliconflow_base}"
+UI_ENV_NAME="${WORKFLOWHUB_UI_CONDA_ENV:-hub_env}"
 UI_ENV_FILE="${SCRIPT_DIR}/hub_env.yaml"
-SKIP_CLONE=false
-SKIP_CONDA=false
+
+# Registry of external/installable apps.
+# Add new external pipeline app keys here and define their metadata in the
+# app_* helper functions below.
+APP_KEYS=(
+  "amplicon_flow"
+)
+
+app_label() {
+  case "$1" in
+    amplicon_flow) echo "AmpliconFlow" ;;
+    *) echo "$1" ;;
+  esac
+}
+
+app_description() {
+  case "$1" in
+    amplicon_flow) echo "Amplicon sequencing Snakemake pipeline (pipelines/AmpliconFlow)" ;;
+    *) echo "" ;;
+  esac
+}
+
+app_repo_url() {
+  case "$1" in
+    amplicon_flow) echo "${AMPLICONFLOW_REPO_URL:-https://github.com/the-foxlab/AmpliconFlow.git}" ;;
+    *) echo "" ;;
+  esac
+}
+
+app_rel_dir() {
+  case "$1" in
+    amplicon_flow) echo "pipelines/AmpliconFlow" ;;
+    *) echo "" ;;
+  esac
+}
+
+app_env_name() {
+  case "$1" in
+    amplicon_flow) echo "${WORKFLOWHUB_SNAKEMAKE_ENV:-ampliconflow_base}" ;;
+    *) echo "" ;;
+  esac
+}
+
+app_env_file() {
+  local app_dir="${TARGET_DIR}/$(app_rel_dir "$1")"
+  case "$1" in
+    amplicon_flow)
+      if [[ -f "${app_dir}/workflow/envs/base.yaml" ]]; then
+        echo "${app_dir}/workflow/envs/base.yaml"
+      elif [[ -f "${app_dir}/requirements/requirements_base_env.yaml" ]]; then
+        echo "${app_dir}/requirements/requirements_base_env.yaml"
+      else
+        echo "${app_dir}/workflow/envs/base.yaml"
+      fi
+      ;;
+    *) echo "" ;;
+  esac
+}
+
+app_standard_dirs() {
+  case "$1" in
+    amplicon_flow)
+      cat <<EOF
+input/amplicon_flow/fastq_files
+input/amplicon_flow/fasta_references
+input/amplicon_flow/bed_files
+input/amplicon_flow/respro_databases
+input/amplicon_flow/sample_sheets
+results/amplicon_flow
+EOF
+      ;;
+  esac
+}
+
+app_seed_config() {
+  case "$1" in
+    amplicon_flow)
+      local pipeline_dir="${TARGET_DIR}/$(app_rel_dir "$1")"
+      local active_cfg="${TARGET_DIR}/input/amplicon_flow/config.yaml"
+      local default_cfg="${pipeline_dir}/config/config.yaml"
+      if [[ ! -f "${default_cfg}" && -f "${pipeline_dir}/config.yaml" ]]; then
+        default_cfg="${pipeline_dir}/config.yaml"
+      fi
+
+      if [[ -f "${active_cfg}" ]]; then
+        echo "  [skip]   Active config exists (not overwritten): input/amplicon_flow/config.yaml"
+      elif [[ -f "${default_cfg}" ]]; then
+        cp "${default_cfg}" "${active_cfg}"
+        echo "  [create] Seeded initial config: input/amplicon_flow/config.yaml"
+      else
+        echo "  [info]   No default AmpliconFlow config.yaml found yet; skipping initial config seed"
+      fi
+      ;;
+  esac
+}
 
 usage() {
   cat <<EOF
 Usage: $(basename "$0") [OPTIONS] [TARGET_DIR]
 
-Set up the FoxLab WorkflowHub workspace structure in TARGET_DIR (default: current
-working directory), clone the AmpliconFlow pipeline, and create the separated
-UI and Snakemake Conda environments. Never overwrites existing directories,
-files, repositories, or environments.
+Interactive, idempotent workspace installer for FoxLab WorkflowHub.
+Prompts you to choose:
+  1. Which external pipeline apps to install (all / some / none)
+  2. Whether to create Conda environments (hub_env + selected apps)
+  3. Whether to create standard workspace folders (pipelines/, input/, results/)
+
+Never overwrites existing directories, files, repositories, or Conda environments.
 
 Options:
-  --dir PATH              Target workspace directory (default: current working dir)
-  --repo-url URL          Git repository URL for AmpliconFlow
-                          (default: ${REPO_URL})
-  --ui-env NAME           UI Conda environment name (default: ${UI_ENV_NAME})
-  --env-name NAME         Alias for --ui-env
-  --snakemake-env NAME    AmpliconFlow Snakemake Conda env (default: ${SNAKEMAKE_ENV_NAME})
-  --skip-clone            Skip git cloning AmpliconFlow
-  --skip-conda            Skip Conda environment creation
-  -h, --help              Show this help message
+  --dir PATH       Target workspace directory (default: current working dir)
+  -h, --help       Show this help message
+
+Optional environment overrides:
+  WORKFLOWHUB_UI_CONDA_ENV   UI Conda environment name (default: ${UI_ENV_NAME})
+  WORKFLOWHUB_SNAKEMAKE_ENV  AmpliconFlow Conda environment name (default: $(app_env_name amplicon_flow))
+  AMPLICONFLOW_REPO_URL      Git repository URL for AmpliconFlow
+                             (default: $(app_repo_url amplicon_flow))
 EOF
 }
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --dir)
+      if [[ $# -lt 2 ]]; then
+        echo "Error: --dir requires a path argument." >&2
+        exit 1
+      fi
       TARGET_DIR="$2"
       shift 2
-      ;;
-    --repo-url)
-      REPO_URL="$2"
-      shift 2
-      ;;
-    --ui-env|--env-name)
-      UI_ENV_NAME="$2"
-      shift 2
-      ;;
-    --snakemake-env)
-      SNAKEMAKE_ENV_NAME="$2"
-      shift 2
-      ;;
-    --skip-clone)
-      SKIP_CLONE=true
-      shift
-      ;;
-    --skip-conda)
-      SKIP_CONDA=true
-      shift
       ;;
     -h|--help)
       usage
@@ -91,60 +165,223 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+normalize_lower() {
+  printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//'
+}
+
+prompt_install_mode() {
+  local reply=""
+  local normalized=""
+  while true; do
+    printf "Install apps (all/some/none) [all]: "
+    if ! IFS= read -r reply; then
+      echo "" >&2
+      echo "Error: unexpected end of input while reading app installation choice." >&2
+      exit 1
+    fi
+    normalized="$(normalize_lower "${reply}")"
+    case "${normalized}" in
+      ""|all|a)
+        INSTALL_MODE="all"
+        return 0
+        ;;
+      some|s)
+        INSTALL_MODE="some"
+        return 0
+        ;;
+      none|n)
+        INSTALL_MODE="none"
+        return 0
+        ;;
+      *)
+        echo "  Please answer 'all', 'some', or 'none'."
+        ;;
+    esac
+  done
+}
+
+prompt_yes_no() {
+  local prompt_text="$1"
+  local default_choice="${2:-y}"
+  local reply=""
+  local normalized=""
+
+  while true; do
+    printf "%s [%s]: " "${prompt_text}" "${default_choice}"
+    if ! IFS= read -r reply; then
+      echo "" >&2
+      echo "Error: unexpected end of input while waiting for (y/n) response." >&2
+      exit 1
+    fi
+    normalized="$(normalize_lower "${reply}")"
+    if [[ -z "${normalized}" ]]; then
+      normalized="${default_choice}"
+    fi
+    case "${normalized}" in
+      y|yes) return 0 ;;
+      n|no)  return 1 ;;
+      *)     echo "  Please answer 'y' or 'n'." ;;
+    esac
+  done
+}
+
 mkdir -p "${TARGET_DIR}"
 TARGET_DIR="$(cd "${TARGET_DIR}" && pwd)"
 
-echo "==> Installing FoxLab WorkflowHub workspace in: ${TARGET_DIR}"
-
-# 1. Create workspace directory structure (no overwrite)
-DIRS=(
-  "pipelines"
-  "input/amplicon_flow/fastq_files"
-  "input/amplicon_flow/fasta_references"
-  "input/amplicon_flow/bed_files"
-  "input/amplicon_flow/respro_databases"
-  "input/amplicon_flow/sample_sheets"
-  "results/amplicon_flow"
-)
-
-for rel in "${DIRS[@]}"; do
-  dir_path="${TARGET_DIR}/${rel}"
-  if [[ -d "${dir_path}" ]]; then
-    echo "  [skip]   Directory exists: ${rel}"
-  else
-    mkdir -p "${dir_path}"
-    echo "  [create] Directory: ${rel}"
-  fi
+echo "==> FoxLab WorkflowHub Installer"
+echo "    Target workspace: ${TARGET_DIR}"
+echo ""
+echo "Built-in apps (always available in WorkflowHub UI):"
+echo "  - Illumina Sample Sheet Generator"
+echo "  - virHEAT (runs in ${UI_ENV_NAME})"
+echo "  - ResistanceProfiler Online (external web portal)"
+echo ""
+echo "Installable pipeline apps:"
+for key in "${APP_KEYS[@]}"; do
+  echo "  - $(app_label "${key}"): $(app_description "${key}") [env: $(app_env_name "${key}")]"
 done
+echo ""
 
-# 2. Clone AmpliconFlow pipeline (no overwrite)
-PIPELINE_DIR="${TARGET_DIR}/pipelines/AmpliconFlow"
-if [[ "${SKIP_CLONE}" == true ]]; then
-  echo "  [skip]   Pipeline clone skipped (--skip-clone)"
-elif [[ -e "${PIPELINE_DIR}" ]]; then
-  echo "  [skip]   Pipeline already present (not overwritten): pipelines/AmpliconFlow"
-else
-  if ! command -v git >/dev/null 2>&1; then
-    echo "Error: 'git' is required to clone ${REPO_URL}" >&2
-    exit 1
+# Question 1: Which apps to install?
+INSTALL_MODE="all"
+prompt_install_mode
+
+SELECTED_APPS=()
+case "${INSTALL_MODE}" in
+  all)
+    SELECTED_APPS=("${APP_KEYS[@]}")
+    ;;
+  none)
+    SELECTED_APPS=()
+    ;;
+  some)
+    for key in "${APP_KEYS[@]}"; do
+      if prompt_yes_no "  Install $(app_label "${key}")? (y/n)" "y"; then
+        SELECTED_APPS+=("${key}")
+      fi
+    done
+    ;;
+esac
+
+# Build display labels for selected apps and Conda environments
+SELECTED_APP_LABELS=()
+PLANNED_ENVS=("${UI_ENV_NAME}")
+if [[ ${#SELECTED_APPS[@]} -gt 0 ]]; then
+  for key in "${SELECTED_APPS[@]}"; do
+    SELECTED_APP_LABELS+=("$(app_label "${key}")")
+    env_name="$(app_env_name "${key}")"
+    if [[ -n "${env_name}" ]]; then
+      PLANNED_ENVS+=("${env_name}")
+    fi
+  done
+fi
+
+join_by() {
+  local sep="$1"
+  shift
+  local first="$1"
+  shift
+  printf '%s' "${first}" "${@/#/${sep}}"
+}
+
+APPS_SUMMARY="none"
+if [[ ${#SELECTED_APP_LABELS[@]} -gt 0 ]]; then
+  APPS_SUMMARY="$(join_by ', ' "${SELECTED_APP_LABELS[@]}")"
+fi
+ENVS_SUMMARY="$(join_by ', ' "${PLANNED_ENVS[@]}")"
+
+# Question 2: Create Conda environments?
+CREATE_CONDA=false
+if [[ ${#SELECTED_APPS[@]} -gt 0 ]]; then
+  if prompt_yes_no "Create Conda envs for WorkflowHub and installed apps (${ENVS_SUMMARY})? (y/n)" "y"; then
+    CREATE_CONDA=true
   fi
-  echo "  [clone]  Cloning ${REPO_URL} -> pipelines/AmpliconFlow"
-  git clone "${REPO_URL}" "${PIPELINE_DIR}"
+else
+  if prompt_yes_no "Create Conda env for WorkflowHub UI (${UI_ENV_NAME})? (y/n)" "y"; then
+    CREATE_CONDA=true
+  fi
 fi
 
-# 3. Seed active config.yaml from workflow default if not already present (no overwrite)
-ACTIVE_CFG="${TARGET_DIR}/input/amplicon_flow/config.yaml"
-DEFAULT_CFG="${PIPELINE_DIR}/config/config.yaml"
-if [[ ! -f "${DEFAULT_CFG}" && -f "${PIPELINE_DIR}/config.yaml" ]]; then
-  DEFAULT_CFG="${PIPELINE_DIR}/config.yaml"
+# Question 3: Create standard folders?
+CREATE_FOLDERS=false
+if prompt_yes_no "Create standard folders? (y/n)" "y"; then
+  CREATE_FOLDERS=true
 fi
-if [[ -f "${ACTIVE_CFG}" ]]; then
-  echo "  [skip]   Active config exists (not overwritten): input/amplicon_flow/config.yaml"
-elif [[ -f "${DEFAULT_CFG}" ]]; then
-  cp -n "${DEFAULT_CFG}" "${ACTIVE_CFG}"
-  echo "  [create] Seeded initial config: input/amplicon_flow/config.yaml"
+
+echo ""
+echo "==> Installation summary"
+echo "    Workspace:        ${TARGET_DIR}"
+echo "    Install apps:     ${APPS_SUMMARY}"
+if [[ "${CREATE_CONDA}" == true ]]; then
+  echo "    Conda envs:       yes (${ENVS_SUMMARY})"
 else
-  echo "  [info]   No default workflow config.yaml found yet; skipping initial config seed"
+  echo "    Conda envs:       no"
+fi
+if [[ "${CREATE_FOLDERS}" == true ]]; then
+  echo "    Standard folders: yes"
+else
+  echo "    Standard folders: no"
+fi
+echo ""
+
+# 1. Create standard workspace directory structure (no overwrite)
+FOLDER_APPS=()
+if [[ "${CREATE_FOLDERS}" == true ]]; then
+  if [[ ${#SELECTED_APPS[@]} -gt 0 ]]; then
+    FOLDER_APPS=("${SELECTED_APPS[@]}")
+  else
+    FOLDER_APPS=("${APP_KEYS[@]}")
+  fi
+
+  DIRS=("pipelines")
+  for key in "${FOLDER_APPS[@]}"; do
+    while IFS= read -r rel_dir; do
+      [[ -n "${rel_dir}" ]] && DIRS+=("${rel_dir}")
+    done < <(app_standard_dirs "${key}")
+  done
+
+  for rel in "${DIRS[@]}"; do
+    dir_path="${TARGET_DIR}/${rel}"
+    if [[ -d "${dir_path}" ]]; then
+      echo "  [skip]   Directory exists: ${rel}"
+    else
+      mkdir -p "${dir_path}"
+      echo "  [create] Directory: ${rel}"
+    fi
+  done
+else
+  echo "  [skip]   Standard workspace folders skipped"
+fi
+
+# 2. Clone selected external pipeline apps (no overwrite)
+if [[ ${#SELECTED_APPS[@]} -eq 0 ]]; then
+  echo "  [skip]   No external apps selected for installation"
+else
+  for key in "${SELECTED_APPS[@]}"; do
+    label="$(app_label "${key}")"
+    rel_dir="$(app_rel_dir "${key}")"
+    repo_url="$(app_repo_url "${key}")"
+    app_dir="${TARGET_DIR}/${rel_dir}"
+
+    if [[ -e "${app_dir}" ]]; then
+      echo "  [skip]   ${label} already present (not overwritten): ${rel_dir}"
+    else
+      if ! command -v git >/dev/null 2>&1; then
+        echo "Error: 'git' is required to clone ${label} (${repo_url})." >&2
+        exit 1
+      fi
+      mkdir -p "$(dirname "${app_dir}")"
+      echo "  [clone]  Cloning ${label} (${repo_url}) -> ${rel_dir}"
+      git clone "${repo_url}" "${app_dir}"
+    fi
+  done
+fi
+
+# 3. Seed default config files when standard folders are enabled (no overwrite)
+if [[ "${CREATE_FOLDERS}" == true && ${#FOLDER_APPS[@]} -gt 0 ]]; then
+  for key in "${FOLDER_APPS[@]}"; do
+    app_seed_config "${key}"
+  done
 fi
 
 # 4. Create separated Conda environments (no overwrite)
@@ -154,7 +391,7 @@ ensure_conda_env() {
   local label="$3"
 
   local env_exists=false
-  if [[ -d "${HOME}/.conda/envs/${env_name}" ]]; then
+  if [[ -d "${HOME}/.conda/envs/${env_name}" || -d "/opt/miniconda3/envs/${env_name}" ]]; then
     env_exists=true
   elif conda env list 2>/dev/null | awk '!/^#/ && NF {print $1}' | grep -Fxq "${env_name}"; then
     env_exists=true
@@ -170,31 +407,38 @@ ensure_conda_env() {
   fi
 }
 
-if [[ "${SKIP_CONDA}" == true ]]; then
-  echo "  [skip]   Conda setup skipped (--skip-conda)"
-else
+if [[ "${CREATE_CONDA}" == true ]]; then
   if ! command -v conda >/dev/null 2>&1 && [[ -d "/opt/miniconda3/condabin" ]]; then
     export PATH="/opt/miniconda3/condabin:${PATH}"
   fi
 
   if ! command -v conda >/dev/null 2>&1; then
-    echo "Error: 'conda' not found in PATH. Install Conda/Miniconda or re-run with --skip-conda." >&2
+    echo "Error: 'conda' not found in PATH. Install Conda/Miniconda or re-run and answer 'n' to Conda env creation." >&2
     exit 1
   fi
 
-  SNAKEMAKE_ENV_FILE="${PIPELINE_DIR}/workflow/envs/base.yaml"
-  if [[ ! -f "${SNAKEMAKE_ENV_FILE}" && -f "${PIPELINE_DIR}/requirements/requirements_base_env.yaml" ]]; then
-    SNAKEMAKE_ENV_FILE="${PIPELINE_DIR}/requirements/requirements_base_env.yaml"
-  fi
+  ensure_conda_env "${UI_ENV_NAME}" "${UI_ENV_FILE}" "WorkflowHub UI"
 
-  ensure_conda_env "${UI_ENV_NAME}" "${UI_ENV_FILE}" "UI"
-  ensure_conda_env \
-    "${SNAKEMAKE_ENV_NAME}" \
-    "${SNAKEMAKE_ENV_FILE}" \
-    "AmpliconFlow Snakemake"
+  if [[ ${#SELECTED_APPS[@]} -gt 0 ]]; then
+    for key in "${SELECTED_APPS[@]}"; do
+      env_name="$(app_env_name "${key}")"
+      env_file="$(app_env_file "${key}")"
+      label="$(app_label "${key}")"
+      if [[ -n "${env_name}" ]]; then
+        ensure_conda_env "${env_name}" "${env_file}" "${label}"
+      fi
+    done
+  fi
+else
+  echo "  [skip]   Conda environment creation skipped"
 fi
 
 echo ""
 echo "Setup complete."
-echo "Launch the UI with:"
+echo "Launch the Web UI with:"
 echo "  ${SCRIPT_DIR}/run_ui.sh 8501"
+if [[ "${CREATE_FOLDERS}" == false ]]; then
+  echo ""
+  echo "Note: Standard folders were not created. Pass custom paths to run_ui.sh"
+  echo "(e.g. --snakefile, --input-dir, --results-dir, or --project-config) if needed."
+fi

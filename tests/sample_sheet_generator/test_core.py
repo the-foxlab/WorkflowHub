@@ -60,9 +60,9 @@ class TestPlates(unittest.TestCase):
         self.assertEqual(sort_wells(["B1", "A2", "A1"]), ["A1", "B1", "A2"])
 
         names = {"A1": "1588791-CMV", "B1": "1591860-CMV-194", "C1": ""}
-        out = apply_affix(names, ["A1", "B1", "C1"], prefix="CVG-", suffix="-194")
-        self.assertEqual(out["A1"], "CVG-1588791-CMV-194")
-        self.assertEqual(out["B1"], "CVG-1591860-CMV-194")
+        out = apply_affix(names, ["A1", "B1", "C1"], prefix="LAB-", suffix="-194")
+        self.assertEqual(out["A1"], "LAB-1588791-CMV-194")
+        self.assertEqual(out["B1"], "LAB-1591860-CMV-194")
         self.assertEqual(out["C1"], "")
 
     def test_custom_plate_import_save_delete_and_edge_cases(self) -> None:

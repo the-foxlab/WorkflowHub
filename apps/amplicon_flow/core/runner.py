@@ -41,7 +41,6 @@ def find_snakemake_executable() -> str:
     for candidate in (
         Path(sys.executable).parent / "snakemake",
         Path.home() / ".conda" / "envs" / "ampliconflow_base" / "bin" / "snakemake",
-        Path.home() / ".conda" / "envs" / "cvg_amp_flow_base" / "bin" / "snakemake",
     ):
         if candidate.is_file() and os.access(candidate, os.X_OK):
             return str(candidate)

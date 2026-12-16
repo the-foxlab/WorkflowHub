@@ -1,1 +1,1 @@
-"""Pure-Python backend package for CVG Amplicon Flow UI (no Streamlit imports)."""
+"""Pure-Python backend package for AmpliconFlow UI (no Streamlit imports)."""

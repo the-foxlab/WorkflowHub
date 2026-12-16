@@ -131,7 +131,7 @@ def render_step_samples(active_plate: IndexPlate) -> None:
 
         aff_c1, aff_c2, aff_c3, aff_c4 = st.columns([1.5, 1.5, 1.15, 0.95], vertical_alignment="bottom")
         with aff_c1:
-            prefix_val = st.text_input("Batch prefix", placeholder="e.g. CVG-", key="ssg_batch_prefix")
+            prefix_val = st.text_input("Batch prefix", placeholder="e.g. LAB-", key="ssg_batch_prefix")
         with aff_c2:
             suffix_val = st.text_input("Batch suffix", placeholder="e.g. -194", key="ssg_batch_suffix")
         with aff_c3:

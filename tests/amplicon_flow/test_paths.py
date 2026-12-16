@@ -26,10 +26,10 @@ class TestPaths(unittest.TestCase):
             paths = build_project_paths(
                 argv=["--results-dir", "cli_results", "--max-cores", "8"],
                 env={
-                    "CVG_PROJECT_CONFIG": str(cfg_yaml),
-                    "CVG_RESULTS_DIR": "env_results",
-                    "CVG_REF_DIR": "env_refs",
-                    "CVG_SNAKEMAKE_ENV": "env_conda",
+                    "WORKFLOWHUB_PROJECT_CONFIG": str(cfg_yaml),
+                    "WORKFLOWHUB_RESULTS_DIR": "env_results",
+                    "WORKFLOWHUB_REF_DIR": "env_refs",
+                    "WORKFLOWHUB_SNAKEMAKE_ENV": "env_conda",
                 },
             )
             self.assertEqual(paths.workspace_root, root.resolve())
@@ -62,26 +62,15 @@ class TestPaths(unittest.TestCase):
             self.assertEqual(paths_default.respro_dir, amplicon_in / "respro_databases")
             self.assertEqual(paths_default.sample_sheets_dir, amplicon_in / "sample_sheets")
 
-            # Legacy CVG_Amplicon_Flow flat layout fallback
-            legacy_sf = root / "pipelines" / "CVG_Amplicon_Flow" / "Snakefile"
-            legacy_sf.parent.mkdir(parents=True)
-            legacy_sf.write_text("# legacy", encoding="utf-8")
-            paths_legacy = build_project_paths(argv=["--workspace-root", str(root)], env={})
-            self.assertEqual(paths_legacy.snakefile, legacy_sf.resolve())
-            self.assertEqual(paths_legacy.workflow_config, legacy_sf.parent.resolve() / "config.yaml")
+            # Flat AmpliconFlow/Snakefile fallback
+            flat_sf = root / "pipelines" / "AmpliconFlow" / "Snakefile"
+            flat_sf.parent.mkdir(parents=True)
+            flat_sf.write_text("# flat layout", encoding="utf-8")
+            paths_flat = build_project_paths(argv=["--workspace-root", str(root)], env={})
+            self.assertEqual(paths_flat.snakefile, flat_sf.resolve())
+            self.assertEqual(paths_flat.workflow_config, flat_sf.parent.resolve() / "config.yaml")
 
-            # In-place restructured CVG_Amplicon_Flow/workflow/Snakefile takes priority over flat legacy
-            legacy_new_sf = root / "pipelines" / "CVG_Amplicon_Flow" / "workflow" / "Snakefile"
-            legacy_new_sf.parent.mkdir(parents=True)
-            legacy_new_sf.write_text("# restructured legacy dir", encoding="utf-8")
-            paths_legacy_new = build_project_paths(argv=["--workspace-root", str(root)], env={})
-            self.assertEqual(paths_legacy_new.snakefile, legacy_new_sf.resolve())
-            self.assertEqual(
-                paths_legacy_new.workflow_config,
-                root.resolve() / "pipelines" / "CVG_Amplicon_Flow" / "config" / "config.yaml",
-            )
-
-            # Canonical pipelines/AmpliconFlow/workflow/Snakefile wins over legacy checkouts
+            # Canonical pipelines/AmpliconFlow/workflow/Snakefile wins over flat layout
             new_sf = root / "pipelines" / "AmpliconFlow" / "workflow" / "Snakefile"
             new_sf.parent.mkdir(parents=True)
             new_sf.write_text("# canonical", encoding="utf-8")

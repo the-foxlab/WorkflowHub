@@ -1,1 +1,1 @@
-"""Streamlit view modules for CVG Amplicon Flow."""
+"""Streamlit view modules for AmpliconFlow."""

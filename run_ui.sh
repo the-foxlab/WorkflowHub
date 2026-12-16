@@ -12,7 +12,7 @@ set -euo pipefail
 # Examples:
 #   ./WorkflowHub/run_ui.sh 8501
 #   ./WorkflowHub/run_ui.sh 8501 --snakefile /path/to/Snakefile --input-dir /path/to/input
-#   CVG_SNAKEFILE=/path/to/Snakefile CVG_INPUT_DIR=/path/to/input ./WorkflowHub/run_ui.sh 8501
+#   WORKFLOWHUB_SNAKEFILE=/path/to/Snakefile WORKFLOWHUB_INPUT_DIR=/path/to/input ./WorkflowHub/run_ui.sh 8501
 
 PORT="8501"
 if [[ $# -gt 0 && "$1" =~ ^[0-9]+$ ]]; then
@@ -20,15 +20,15 @@ if [[ $# -gt 0 && "$1" =~ ^[0-9]+$ ]]; then
   shift
 fi
 
-ENV_NAME="${CVG_UI_CONDA_ENV:-hub_env}"
+ENV_NAME="${WORKFLOWHUB_UI_CONDA_ENV:-hub_env}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-WORKSPACE_ROOT="${CVG_WORKSPACE_ROOT:-$(cd "${SCRIPT_DIR}/.." && pwd)}"
+WORKSPACE_ROOT="${WORKFLOWHUB_WORKSPACE_ROOT:-$(cd "${SCRIPT_DIR}/.." && pwd)}"
 
 cd "${WORKSPACE_ROOT}"
 
 # Pre-create default static symlink before Streamlit starts (app.py also updates
-# this symlink dynamically if --results-dir or CVG_RESULTS_DIR is overridden).
-DEFAULT_RESULTS_DIR="${CVG_RESULTS_DIR:-${WORKSPACE_ROOT}/results/amplicon_flow}"
+# this symlink dynamically if --results-dir or WORKFLOWHUB_RESULTS_DIR is overridden).
+DEFAULT_RESULTS_DIR="${WORKFLOWHUB_RESULTS_DIR:-${WORKSPACE_ROOT}/results/amplicon_flow}"
 mkdir -p "${DEFAULT_RESULTS_DIR}"
 ln -sfn "${DEFAULT_RESULTS_DIR}" "${SCRIPT_DIR}/static"
 
