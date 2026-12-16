@@ -1,4 +1,4 @@
-"""Shared Streamlit UI chrome reused across all CVG Workflow Hub apps."""
+"""Shared Streamlit UI chrome reused across all FoxLab WorkflowHub apps."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from typing import Callable, Sequence
 
 import streamlit as st
 
-from WorkflowHub.common.assets import load_svg_icon
+from WorkflowHub.common.assets import load_logo_data_uri, load_svg_icon
 
 
 @dataclass(frozen=True)
@@ -39,6 +39,22 @@ def render_app_sidebar(
 ) -> None:
     """Render the shared static left navigation rail with optional nav items and footer."""
     with st.sidebar:
+        logo_uri = load_logo_data_uri()
+        logo_img = (
+            f'<img class="rail-hub-logo" src="{logo_uri}" alt="FoxLab Logo" />'
+            if logo_uri
+            else ""
+        )
+        st.markdown(
+            f"""
+            <div class="rail-hub-brand">
+              {logo_img}
+              <span class="rail-hub-name">FoxLab WorkflowHub</span>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
         st.button(
             "All Apps",
             key="nav_back_home",

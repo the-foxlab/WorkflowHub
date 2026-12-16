@@ -1,1 +1,1 @@
-"""Pure-logic unit tests for CVG Workflow Hub."""
+"""Pure-logic unit tests for FoxLab WorkflowHub."""

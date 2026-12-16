@@ -12,11 +12,11 @@ WorkflowHub/
 ├── install.sh                          # Idempotent workspace installer (dirs, git clone, conda env)
 ├── run_ui.sh                           # Localhost-only launcher (creates static symlink & starts Streamlit)
 ├── hub_env.yaml                        # Hub Conda env (hub_env: Streamlit, Pandas, PyYAML, virHEAT)
-├── common/                             # Shared across all apps in CVG Workflow Hub
-│   ├── assets.py                       # CSS stylesheet & SVG icon file loaders
+├── common/                             # Shared across all apps in FoxLab WorkflowHub
+│   ├── assets.py                       # CSS stylesheet, logo & SVG icon file loaders
 │   ├── formatters.py                   # Elapsed time, mtime, and file-size formatters
 │   ├── genomics.py                     # Cached FASTA/BED parsers & reference folder indexer
-│   ├── home.py                         # CVG Workflow Hub start home page (minimal app tiles)
+│   ├── home.py                         # FoxLab WorkflowHub start home page (minimal app tiles)
 │   ├── io.py                           # Pure-Python atomic file/JSON writers, slug & UTC helpers
 │   ├── paths.py                        # Shared workspace roots, run-name helpers & run discovery
 │   └── ui.py                           # Shared left nav rail, page/step headers, data_editor helpers
@@ -55,10 +55,11 @@ WorkflowHub/
 │   └── config.toml                     # Theme palette & static serving toggle
 ├── styles/
 │   ├── main.css                        # All custom CSS (kept separate from Python)
-│   ├── icons/                          # SVG icon files loaded via load_svg_icon()
+│   ├── icons/                          # FoxLab logo & SVG icon files loaded via common/assets.py
 │   └── save_as_button.html             # Save-As file picker button using File System Access API
 ├── docs/
-│   └── architecture.md                 # This document
+│   ├── architecture.md                 # This document
+│   └── images/                         # Example UI screenshots for README.md
 ├── static -> ../results/amplicon_flow  # Symlink (ignored by Git; zero extra disk usage)
 └── .runs/                              # Per-run matching app logs & status.json (ignored by Git)
 ```
@@ -72,7 +73,7 @@ Keeping each app self-contained under `apps/<app_name>/` (with its own pure-Pyth
 Streamlit re-executes `app.py` from top to bottom on every user interaction. Persistent working state is held in `st.session_state`:
 
 ### Multi-App Hub & Static Left Navigation (`active_app`, `nav_page`, `_redirect_page`)
-- `app.py` opens on **CVG Workflow Hub** (`common/home.py`) when `st.session_state["active_app"]` is unset, hiding the sidebar so the minimal app tiles sit cleanly full-width. Each tile displays only its icon, app name, and an `(i)` info popover; clicking anywhere on the **AmpliconFlow** tile opens the app.
+- `app.py` opens on **FoxLab WorkflowHub** (`common/home.py`) when `st.session_state["active_app"]` is unset, hiding the sidebar so the minimal app tiles sit cleanly full-width. Each tile displays its app name and an `(i)` info popover; clicking anywhere on a tile opens the app.
 - Inside **AmpliconFlow** (`active_app == "amplicon_flow"`), `apps/amplicon_flow/views/sidebar.py` renders a static, non-collapsible left navigation rail with an **All Apps** button at the top and four navigation tiles (`New Run`, `Monitor`, `Reports`, `Settings`) using stable keys and `on_click` callbacks for flicker-free single-pass switching.
 - Live run status is shown in a compact status bar in the top-right header (`render_page_header()` in `apps/amplicon_flow/views/ui_helpers.py`) using a lightweight `@st.fragment(run_every=2)` only while a run is active.
 - When an action inside a page needs to navigate programmatically (for example, jumping to **Monitor** immediately after clicking **Save & Start Run**), it sets `st.session_state["_redirect_page"] = "Monitor"` and calls `st.rerun()`. At the top of `render_sidebar()`, `_redirect_page` is popped into `nav_page`.

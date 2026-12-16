@@ -1,4 +1,4 @@
-/* Clean clinical/lab layout for CVG Workflow Hub, AmpliconFlow & Sample Sheet Generator */
+/* Clean clinical/lab layout for FoxLab WorkflowHub, AmpliconFlow, Sample Sheet Generator & virHEAT */
 
 :root {
   --cvg-primary: #0F766E;
@@ -19,7 +19,8 @@
 
 #MainMenu,
 footer,
-[data-testid="stDeployButton"] {
+[data-testid="stDeployButton"],
+[data-testid="stAppDeployButton"] {
   visibility: hidden;
 }
 
@@ -62,6 +63,33 @@ header[data-testid="stHeader"] {
 
 [data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {
   padding: 1.25rem 0.9rem 1.5rem 0.9rem !important;
+}
+
+/* Hub brand header at the top of the left rail */
+.rail-hub-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.48rem;
+  padding: 0.1rem 0.15rem 0.75rem 0.15rem;
+  margin-bottom: 0.25rem;
+  border-bottom: 1px solid var(--cvg-border);
+}
+
+.rail-hub-logo {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+  flex-shrink: 0;
+  display: block;
+}
+
+.rail-hub-name {
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--cvg-text);
+  line-height: 1.2;
+  white-space: nowrap;
 }
 
 /* Back to All Apps button & nav tiles alignment */
@@ -399,12 +427,21 @@ div[data-testid="stVerticalBlockBorderWrapper"] {
 }
 
 /* ==========================================================================
-   CVG Workflow Hub Start Home Page (Centered Frosted Glass Tiles)
+   FoxLab WorkflowHub Start Home Page (Centered Frosted Glass Tiles)
    ========================================================================== */
 
 .hub-hero {
   text-align: center;
-  margin-bottom: 3rem;
+  margin-bottom: 2.6rem;
+}
+
+.hub-logo {
+  width: 76px;
+  height: 76px;
+  object-fit: contain;
+  display: block;
+  margin: 0 auto 0.85rem auto;
+  filter: drop-shadow(0 6px 14px rgba(15, 23, 42, 0.12));
 }
 
 .hub-title {

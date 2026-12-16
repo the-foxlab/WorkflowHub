@@ -1,6 +1,39 @@
-# CVG Workflow Hub — Streamlit Web UI
+<p align="center">
+  <img src="styles/icons/foxlab_logo.png" alt="FoxLab Logo" width="84" />
+</p>
 
-Lightweight internal web hub hosting modular bioinformatics applications — **AmpliconFlow** (FASTQ-based sample sheet preparation, Snakemake dry-runs and full runs, live monitoring, and interactive report viewing), **Illumina Sample Sheet Generator** (MiSeq i100 Series v2 sample sheet builder with interactive 96-well plate selector, 2-channel color-balance guidance, and BCL Convert validation), and **virHEAT** (multi-sample VCF variant-frequency heatmaps with genomic annotations and hierarchical clustering).
+<h1 align="center">FoxLab WorkflowHub</h1>
+
+<p align="center">
+  Lightweight internal Streamlit web hub hosting modular bioinformatics applications for sequencing workflows and variant visualization.
+</p>
+
+---
+
+## Applications
+
+- **AmpliconFlow** — FASTQ-based sample sheet preparation, paired/separate FASTA & BED target assignment, ResPro database selection, Snakemake dry-runs and detached full runs, live monitoring, and interactive HTML report viewing.
+- **Illumina Sample Sheet Generator** — MiSeq i100 Series v2 sample sheet builder with an interactive 96-well plate selector, 2-channel color-balance guidance, and BCL Convert validation.
+- **virHEAT** — Multi-sample VCF variant-frequency heatmaps with automatic reference FASTA matching, GFF3 gene annotations, hierarchical clustering, and inline preview/export.
+- **ResistanceProfiler Online** — Direct launcher link to the external viral antiviral resistance profiling portal.
+
+---
+
+## Interface Overview
+
+### WorkflowHub Home
+
+![FoxLab WorkflowHub Home](docs/images/workflowhub_home.png)
+
+### AmpliconFlow
+
+![AmpliconFlow Layout](docs/images/amplicon_flow.png)
+
+### virHEAT
+
+![virHEAT Layout](docs/images/virheat.png)
+
+---
 
 ## 1. One-Time Setup
 
@@ -26,6 +59,7 @@ Run bound strictly to `127.0.0.1` (default port `8501`, or pass any free port):
 ```
 
 ### Optional: Custom Project Structure at Startup
+
 All paths default to the standard workspace layout (`pipelines/AmpliconFlow/workflow/Snakefile`, `pipelines/AmpliconFlow/config/config.yaml`, `input/`, `results/amplicon_flow/`). You can override them at startup via CLI flags, `CVG_*` environment variables, or `--project-config <yaml>`:
 
 ```bash
@@ -37,11 +71,11 @@ All paths default to the standard workspace layout (`pipelines/AmpliconFlow/work
 
 Supported flags (and matching env vars): `--workspace-root` (`CVG_WORKSPACE_ROOT`), `--snakefile` (`CVG_SNAKEFILE`), `--workflow-config` (`CVG_WORKFLOW_CONFIG`), `--input-dir` (`CVG_INPUT_DIR`), `--fastq-dir` (`CVG_FASTQ_DIR`), `--ref-dir` (`CVG_REF_DIR`), `--bed-dir` (`CVG_BED_DIR`), `--respro-dir` (`CVG_RESPRO_DIR`), `--sample-sheets-dir` (`CVG_SAMPLE_SHEETS_DIR`), `--config-file` (`CVG_CONFIG_FILE`), `--results-dir` (`CVG_RESULTS_DIR`), `--max-cores` (`CVG_MAX_CORES`), `--snakemake-env` (`CVG_SNAKEMAKE_ENV`), `--project-config` (`CVG_PROJECT_CONFIG`). Set `CVG_UI_CONDA_ENV` to override the UI Conda environment name (default `hub_env`).
 
-To keep it running permanently in the background, you can run it inside `tmux` or set up a user-level systemd service (`~/.config/systemd/user/cvg-amplicon-ui.service`):
+To keep it running permanently in the background, you can run it inside `tmux` or set up a user-level systemd service (`~/.config/systemd/user/foxlab-workflowhub.service`):
 
 ```ini
 [Unit]
-Description=CVG Amplicon Flow Streamlit UI
+Description=FoxLab WorkflowHub Streamlit UI
 After=network.target
 
 [Service]
@@ -59,7 +93,7 @@ Then enable and start it:
 
 ```bash
 systemctl --user daemon-reload
-systemctl --user enable --now cvg-amplicon-ui.service
+systemctl --user enable --now foxlab-workflowhub.service
 ```
 
 ## 3. Connect from a Workstation (SSH Port Forwarding)
@@ -77,4 +111,4 @@ Then open **http://localhost:8501** in any browser.
 ## 4. Documentation & Styling
 
 - Architecture, Streamlit state flow, detached execution, and static report serving: see [`docs/architecture.md`](docs/architecture.md).
-- Custom UI styling lives in [`styles/main.css`](styles/main.css) alongside the theme settings in [`.streamlit/config.toml`](.streamlit/config.toml).
+- Custom UI styling and brand assets live in [`styles/main.css`](styles/main.css) and [`styles/icons/`](styles/icons/) alongside the theme settings in [`.streamlit/config.toml`](.streamlit/config.toml).

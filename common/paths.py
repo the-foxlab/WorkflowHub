@@ -22,7 +22,7 @@ RESERVED_RESULT_DIRS = frozenset({"references", ".snakemake", "logs", "_ui_expor
 
 @dataclass(frozen=True)
 class WorkspacePaths:
-    """Shared filesystem roots used across CVG Workflow Hub apps."""
+    """Shared filesystem roots used across FoxLab WorkflowHub apps."""
 
     workspace_root: Path
     input_dir: Path

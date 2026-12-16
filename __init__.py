@@ -1,1 +1,1 @@
-"""CVG Workflow Hub Streamlit UI package."""
+"""FoxLab WorkflowHub Streamlit UI package."""

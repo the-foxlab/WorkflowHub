@@ -1,10 +1,12 @@
-"""Start home page: CVG Workflow Hub application launcher."""
+"""Start home page: FoxLab WorkflowHub application launcher."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
 import streamlit as st
+
+from WorkflowHub.common.assets import load_logo_data_uri
 
 RESISTANCE_PROFILER_URL = "https://resistanceprofiler.uniklinik-freiburg.de/"
 
@@ -93,7 +95,7 @@ def _apply_home_canvas() -> None:
           }
           .block-container {
             max-width: 1060px !important;
-            padding-top: 6rem !important;
+            padding-top: 4.25rem !important;
             padding-bottom: 4rem !important;
           }
         </style>
@@ -131,13 +133,21 @@ def _render_tile(tile: _HubTile) -> None:
 
 
 def render_home_page() -> None:
-    """Render the CVG Workflow Hub start page with centered frosted-glass tiles."""
+    """Render the FoxLab WorkflowHub start page with centered frosted-glass tiles."""
     _apply_home_canvas()
 
+    logo_uri = load_logo_data_uri()
+    logo_html = (
+        f'<img class="hub-logo" src="{logo_uri}" alt="FoxLab Logo" />'
+        if logo_uri
+        else ""
+    )
+
     st.markdown(
-        """
+        f"""
         <div class="hub-hero">
-          <h1 class="hub-title">CVG Workflow Hub</h1>
+          {logo_html}
+          <h1 class="hub-title">FoxLab WorkflowHub</h1>
           <p class="hub-subtitle">Select an application to get started.</p>
         </div>
         """,

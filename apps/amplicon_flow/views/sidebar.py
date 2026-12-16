@@ -42,7 +42,7 @@ def render_sidebar() -> str:
 
     render_app_sidebar(
         title="AmpliconFlow",
-        subtitle="CVG Workflow",
+        subtitle="FoxLab Workflow",
         icon_name="amplicon",
         section_label="Workspace",
         items=NAV_TILES,

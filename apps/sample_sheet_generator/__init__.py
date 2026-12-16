@@ -4,7 +4,7 @@ from __future__ import annotations
 
 
 def render_app() -> None:
-    """Render the Illumina Sample Sheet Generator wizard inside CVG Workflow Hub."""
+    """Render the Illumina Sample Sheet Generator wizard inside FoxLab WorkflowHub."""
     from WorkflowHub.apps.sample_sheet_generator.views.sidebar import render_sidebar
     from WorkflowHub.apps.sample_sheet_generator.views.state import get_cached_plates, init_state
     from WorkflowHub.apps.sample_sheet_generator.views.step_options import render_step_options

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Launch the CVG Workflow Hub Streamlit UI bound strictly to localhost
+# Launch the FoxLab WorkflowHub Streamlit UI bound strictly to localhost
 # so it is only reachable via an authenticated SSH port forward.
 #
 # First-time setup:

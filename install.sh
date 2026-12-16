@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Idempotent workspace installer for CVG Workflow Hub & AmpliconFlow.
+# Idempotent workspace installer for FoxLab WorkflowHub & AmpliconFlow.
 #
 # Creates the expected directory structure in the current working directory
 # (or an optional target directory), clones the AmpliconFlow Snakemake
@@ -31,7 +31,7 @@ usage() {
   cat <<EOF
 Usage: $(basename "$0") [OPTIONS] [TARGET_DIR]
 
-Set up the CVG Workflow Hub workspace structure in TARGET_DIR (default: current
+Set up the FoxLab WorkflowHub workspace structure in TARGET_DIR (default: current
 working directory), clone the AmpliconFlow pipeline, and create the separated
 UI and Snakemake Conda environments. Never overwrites existing directories,
 files, repositories, or environments.
@@ -94,7 +94,7 @@ done
 mkdir -p "${TARGET_DIR}"
 TARGET_DIR="$(cd "${TARGET_DIR}" && pwd)"
 
-echo "==> Installing CVG Workflow Hub workspace in: ${TARGET_DIR}"
+echo "==> Installing FoxLab WorkflowHub workspace in: ${TARGET_DIR}"
 
 # 1. Create workspace directory structure (no overwrite)
 DIRS=(
