@@ -112,3 +112,7 @@ Then open **http://localhost:8501** in any browser.
 
 - Architecture, Streamlit state flow, detached execution, and static report serving: see [`docs/architecture.md`](docs/architecture.md).
 - Custom UI styling and brand assets live in [`styles/main.css`](styles/main.css) and [`styles/icons/`](styles/icons/) alongside the theme settings in [`.streamlit/config.toml`](.streamlit/config.toml).
+
+## License
+
+This project is licensed under the GNU General Public License v3.0 — see the [`LICENSE`](LICENSE) file for details.
