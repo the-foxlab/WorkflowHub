@@ -6,6 +6,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import pandas as pd
+
 from WorkflowHub.apps.sample_sheet_generator.core import (
     RunSettings,
     SampleRecord,
@@ -209,6 +211,33 @@ class TestColorBalanceAndGenerator(unittest.TestCase):
         self.assertTrue(any("Hamming distance" in w for w in close_res.warnings))
         self.assertTrue(any("all-'G'" in w for w in close_res.warnings))
         self.assertTrue(any("40 characters" in w for w in close_res.warnings))
+
+    def test_expand_multiline_sample_edits(self) -> None:
+        from WorkflowHub.apps.sample_sheet_generator.views.step_samples import (
+            expand_multiline_sample_edits,
+        )
+
+        wells = ["A1", "B1", "C1", "D1"]
+
+        # Normal single-line values: no expansion triggered
+        df_plain = pd.DataFrame({"Well": wells, "Sample_ID": ["S1", "S2", "", "S4"]})
+        names, expanded = expand_multiline_sample_edits(df_plain, wells)
+        self.assertFalse(expanded)
+        self.assertEqual(names, {"A1": "S1", "B1": "S2", "C1": "", "D1": "S4"})
+
+        # Multiline paste into first cell spreads across subsequent rows and preserves untouched rows
+        df_multi = pd.DataFrame(
+            {"Well": wells, "Sample_ID": ["S1\r\nS2\r\nS3\r\n", "OldB", "OldC", "KeepD"]}
+        )
+        names, expanded = expand_multiline_sample_edits(df_multi, wells)
+        self.assertTrue(expanded)
+        self.assertEqual(names, {"A1": "S1", "B1": "S2", "C1": "S3", "D1": "KeepD"})
+
+        # Multiline paste starting mid-table clips cleanly at table end and strips trailing tab columns
+        df_mid = pd.DataFrame({"Well": wells, "Sample_ID": ["First", "X1\tignored\nX2\nX3\nX4", "", ""]})
+        names, expanded = expand_multiline_sample_edits(df_mid, wells)
+        self.assertTrue(expanded)
+        self.assertEqual(names, {"A1": "First", "B1": "X1", "C1": "X2", "D1": "X3"})
 
 
 if __name__ == "__main__":

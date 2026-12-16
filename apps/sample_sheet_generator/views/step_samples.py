@@ -14,9 +14,49 @@ from WorkflowHub.apps.sample_sheet_generator.views.state import (
 from WorkflowHub.common.ui import (
     bump_state_version,
     data_editor_height,
+    enable_data_editor_clipboard_fallback,
     render_page_header,
     render_step_header,
 )
+
+
+def expand_multiline_sample_edits(
+    edited_df: pd.DataFrame,
+    ordered_wells: list[str],
+) -> tuple[dict[str, str], bool]:
+    """Extract well -> Sample_ID map from edited_df, spreading multiline cell pastes down rows."""
+    names: dict[str, str] = {}
+    expanded = False
+    raw_values: list[str] = []
+    for row in edited_df.itertuples(index=False):
+        raw_val = row.Sample_ID
+        val = "" if raw_val is None or pd.isna(raw_val) else str(raw_val)
+        raw_values.append(val)
+
+    for idx, well_id in enumerate(ordered_wells):
+        if idx >= len(raw_values):
+            break
+        val = raw_values[idx]
+        if "\n" in val or "\r" in val:
+            expanded = True
+            lines = [ln.strip() for ln in val.splitlines()]
+            while lines and not lines[-1]:
+                lines.pop()
+            if not lines:
+                if well_id not in names:
+                    names[well_id] = ""
+                continue
+            for offset, line in enumerate(lines):
+                target_idx = idx + offset
+                if target_idx >= len(ordered_wells):
+                    break
+                cell_text = line.split("\t", 1)[0].strip() if "\t" in line else line
+                names[ordered_wells[target_idx]] = cell_text
+            continue
+        if well_id not in names:
+            names[well_id] = val.strip()
+
+    return names, expanded
 
 
 def _build_samples_dataframe(plate: IndexPlate, ordered_wells: list[str]) -> pd.DataFrame:
@@ -36,6 +76,27 @@ def _build_samples_dataframe(plate: IndexPlate, ordered_wells: list[str]) -> pd.
             row["Index2"] = w.i5_seq
         rows.append(row)
     return pd.DataFrame(rows)
+
+
+def _get_stable_editor_source_df(
+    plate: IndexPlate,
+    ordered_wells: list[str],
+    editor_ver: int,
+    widget_key: str,
+) -> pd.DataFrame:
+    """Keep the base DataFrame passed to st.data_editor stable across reruns while mounted."""
+    snapshot_key = (plate.id, tuple(ordered_wells), editor_ver)
+    cached = st.session_state.get("ssg_samples_base_snapshot")
+    if (
+        widget_key in st.session_state
+        and isinstance(cached, tuple)
+        and len(cached) == 2
+        and cached[0] == snapshot_key
+    ):
+        return cached[1]
+    base_df = _build_samples_dataframe(plate, ordered_wells)
+    st.session_state["ssg_samples_base_snapshot"] = (snapshot_key, base_df)
+    return base_df
 
 
 def render_step_samples(active_plate: IndexPlate) -> None:
@@ -59,10 +120,12 @@ def render_step_samples(active_plate: IndexPlate) -> None:
             )
         return
 
+    enable_data_editor_clipboard_fallback()
+
     with st.container(border=True):
         render_step_header("Step 2", "Editable Sample & Index Table (`[BCLConvert_Data]`)")
         st.caption(
-            "Click the first `Sample_ID` cell and paste a column directly (`Ctrl+V` / `Cmd+V`), or edit rows individually. "
+            "Click a `Sample_ID` cell (or drag-select multiple cells) and paste a list directly (`Ctrl+V` / `Cmd+V`), or edit rows individually. "
             "Allowed characters: letters, digits, `-`, and `_` (no spaces or trailing `-`/`_`)."
         )
 
@@ -92,11 +155,13 @@ def render_step_samples(active_plate: IndexPlate) -> None:
                 names_map = st.session_state.setdefault("ssg_sample_names", {})
                 for w in ordered_sel:
                     names_map[w] = ""
+                st.session_state["ssg_latest_samples_df"] = None
                 bump_state_version("ssg_samples_editor_ver")
                 st.rerun()
 
-        source_df = _build_samples_dataframe(active_plate, ordered_sel)
         editor_ver = int(st.session_state.get("ssg_samples_editor_ver", 0))
+        widget_key = f"ssg_samples_editor_{editor_ver}"
+        source_df = _get_stable_editor_source_df(active_plate, ordered_sel, editor_ver, widget_key)
 
         col_cfg: dict[str, st.column_config.Column] = {
             "#": st.column_config.NumberColumn("#", width="small", disabled=True),
@@ -117,7 +182,7 @@ def render_step_samples(active_plate: IndexPlate) -> None:
 
         edited_df = st.data_editor(
             source_df,
-            key=f"ssg_samples_editor_{editor_ver}",
+            key=widget_key,
             hide_index=True,
             width="stretch",
             height=data_editor_height(len(source_df), min_height=160, max_height=580),
@@ -125,6 +190,14 @@ def render_step_samples(active_plate: IndexPlate) -> None:
             disabled=disabled_cols,
             column_config=col_cfg,
         )
+
+        expanded_names, was_expanded = expand_multiline_sample_edits(edited_df, ordered_sel)
+        if was_expanded:
+            names_map = st.session_state.setdefault("ssg_sample_names", {})
+            names_map.update(expanded_names)
+            st.session_state["ssg_latest_samples_df"] = None
+            bump_state_version("ssg_samples_editor_ver")
+            st.rerun()
 
         st.session_state["ssg_latest_samples_df"] = edited_df
         names_map = persist_pending_sample_edits()

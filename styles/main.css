@@ -1071,3 +1071,16 @@ div[data-testid="stVerticalBlockBorderWrapper"] {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Zero-footprint container for lightweight data_editor HTTP clipboard fallback */
+.st-key-hub_clipboard_shim {
+  position: absolute !important;
+  width: 0 !important;
+  height: 0 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}

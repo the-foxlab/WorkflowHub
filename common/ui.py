@@ -155,3 +155,40 @@ def bump_state_version(key: str) -> int:
     new_ver = int(st.session_state.get(key, 0)) + 1
     st.session_state[key] = new_ver
     return new_ver
+
+
+_CLIPBOARD_SHIM_HTML = """<script>
+(function () {
+  try {
+    const win = window.parent;
+    if (!win || !win.navigator || win.__workflowHubClipboardShim) return;
+    const orig = win.navigator.clipboard;
+    const patched = {
+      write: orig && typeof orig.write === "function" ? orig.write.bind(orig) : undefined,
+      writeText:
+        orig && typeof orig.writeText === "function"
+          ? orig.writeText.bind(orig)
+          : function () { return Promise.resolve(); },
+    };
+    Object.defineProperty(win.navigator, "clipboard", {
+      configurable: true,
+      get: function () { return patched; },
+    });
+    win.__workflowHubClipboardShim = true;
+  } catch (_) {}
+})();
+</script>"""
+
+
+def enable_data_editor_clipboard_fallback() -> None:
+    """Ensure ``st.data_editor`` paste uses synchronous ``ClipboardEvent.clipboardData``.
+
+    Streamlit's glide-data-grid paste handler accesses ``navigator.clipboard.read``
+    without null-checking ``navigator.clipboard``, which throws on plain HTTP origins
+    (where ``navigator.clipboard`` is undefined) and triggers clipboard permission
+    prompts on secure origins. Omitting ``read``/``readText`` while preserving
+    ``write``/``writeText`` lets glide-data-grid fall straight through to
+    ``event.clipboardData`` for multi-cell copy & paste on both HTTP and HTTPS.
+    """
+    with st.container(key="hub_clipboard_shim"):
+        st.iframe(_CLIPBOARD_SHIM_HTML, height=1)
