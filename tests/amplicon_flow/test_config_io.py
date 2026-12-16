@@ -7,9 +7,14 @@ import unittest
 from pathlib import Path
 
 from WorkflowHub.apps.amplicon_flow.core.config_io import (
+    build_duplicated_regions_update,
+    build_master_regulator_updates,
     diff_configs,
+    get_results_dir_config_key,
     parse_workflow_config_schema,
     read_config_yaml,
+    resolve_master_regulators,
+    summarize_regulator_state,
     sync_config_with_workflow_defaults,
     update_config_yaml_in_place,
 )
@@ -107,6 +112,124 @@ class TestConfigIO(unittest.TestCase):
             self.assertEqual(synced["min_depth"], 99)  # custom value preserved
             self.assertEqual(synced["min_af"], 0.05)  # missing default added
             self.assertNotIn("obsolete_param", synced)
+
+    def test_master_regulators_summary_updates_and_upstream_cap(self) -> None:
+        wf_defaults = {
+            "sample_sheet": "sheet.csv",
+            "results_dir": "results",
+            "fastp_min_base_quality": 20,
+            "ivar_trim_min_base_quality": 20,
+            "consensus_min_base_quality": 20,
+            "ivar_variants_min_base_quality": 20,
+            "bamdash_min_base_quality": 20,
+            "consensus_mpileup_min_base_quality": 0,
+            "consensus_min_depth": 10,
+            "variant_filter_min_depth": 10,
+            "bamdash_min_coverage_threshold": 10,
+            "respro_min_depth": 10,
+            "ivar_variants_min_allele_frequency": 0.03,
+            "variant_filter_min_allele_frequency": 0.1,
+            "respro_min_allele_frequency": 0.1,
+            "consensus_min_allele_frequency": 0.75,
+            "consensus_min_insertion_frequency": 0.75,
+        }
+        regulators = {r.id: r for r in resolve_master_regulators(wf_defaults)}
+        self.assertEqual(
+            set(regulators.keys()),
+            {"base_quality", "min_depth", "variant_min_af", "consensus_cutoff"},
+        )
+        self.assertEqual(get_results_dir_config_key(wf_defaults), "results_dir")
+
+        # All four start synced on harmonized defaults
+        for reg in regulators.values():
+            state = summarize_regulator_state(reg, wf_defaults)
+            self.assertTrue(state["is_synced"], msg=f"Expected {reg.id} synced")
+
+        # Base quality leaves mpileup -Q untouched and detects mixed state
+        bq_updates = build_master_regulator_updates(regulators["base_quality"], 30, wf_defaults)
+        self.assertEqual(len(bq_updates), 5)
+        self.assertNotIn("consensus_mpileup_min_base_quality", bq_updates)
+        mixed_cfg = {**wf_defaults, "bamdash_min_base_quality": 30}
+        mixed_state = summarize_regulator_state(regulators["base_quality"], mixed_cfg)
+        self.assertFalse(mixed_state["is_synced"])
+        self.assertEqual(mixed_state["distinct_values"], [20, 30])
+
+        # Depth updates all 4 depth parameters
+        depth_updates = build_master_regulator_updates(regulators["min_depth"], 25, wf_defaults)
+        self.assertEqual(
+            depth_updates,
+            {
+                "consensus_min_depth": 25,
+                "variant_filter_min_depth": 25,
+                "bamdash_min_coverage_threshold": 25,
+                "respro_min_depth": 25,
+            },
+        )
+
+        # Variant min AF: above 0.03 leaves ivar caller untouched; below 0.03 lowers ivar caller too
+        af_high = build_master_regulator_updates(regulators["variant_min_af"], 0.05, wf_defaults)
+        self.assertEqual(
+            af_high,
+            {
+                "variant_filter_min_allele_frequency": 0.05,
+                "respro_min_allele_frequency": 0.05,
+            },
+        )
+        af_low = build_master_regulator_updates(regulators["variant_min_af"], 0.01, wf_defaults)
+        self.assertEqual(
+            af_low,
+            {
+                "variant_filter_min_allele_frequency": 0.01,
+                "respro_min_allele_frequency": 0.01,
+                "ivar_variants_min_allele_frequency": 0.01,
+            },
+        )
+
+        # Consensus cutoffs update both -t and -c
+        cons_updates = build_master_regulator_updates(regulators["consensus_cutoff"], 0.6, wf_defaults)
+        self.assertEqual(
+            cons_updates,
+            {
+                "consensus_min_allele_frequency": 0.6,
+                "consensus_min_insertion_frequency": 0.6,
+            },
+        )
+
+        # Duplicated regions toggle sets mapping_min_mapq to 0 and restores workflow default when off
+        wf_with_mapq = {**wf_defaults, "mapping_min_mapq": 15}
+        self.assertEqual(build_duplicated_regions_update(True, wf_with_mapq), {"mapping_min_mapq": 0})
+        self.assertEqual(build_duplicated_regions_update(False, wf_with_mapq), {"mapping_min_mapq": 15})
+        self.assertEqual(build_duplicated_regions_update(True, wf_defaults), {})
+
+    def test_sync_migrates_legacy_res_dir_to_results_dir(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            wf_cfg = Path(tmp) / "workflow.yaml"
+            active_cfg = Path(tmp) / "active.yaml"
+            wf_cfg.write_text(
+                "sample_sheet: default.csv\n"
+                "results_dir: results\n"
+                "# Consensus\n"
+                "consensus_min_depth: 10\n",
+                encoding="utf-8",
+            )
+            active_cfg.write_text(
+                "sample_sheet: /data/sheet.csv\n"
+                "res_dir: /data/results/run_1\n"
+                "cons_ivar_min_depth: 20\n",
+                encoding="utf-8",
+            )
+            sync_config_with_workflow_defaults(
+                config_path=active_cfg,
+                workflow_config_path=wf_cfg,
+                reset_all=False,
+                prune_removed=True,
+            )
+            synced = read_config_yaml(active_cfg)
+            self.assertEqual(synced["sample_sheet"], "/data/sheet.csv")
+            self.assertEqual(synced["results_dir"], "/data/results/run_1")
+            self.assertNotIn("res_dir", synced)
+            self.assertNotIn("cons_ivar_min_depth", synced)
+            self.assertEqual(synced["consensus_min_depth"], 10)
 
 
 if __name__ == "__main__":

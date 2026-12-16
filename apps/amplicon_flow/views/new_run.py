@@ -7,7 +7,10 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from WorkflowHub.apps.amplicon_flow.core.config_io import update_config_yaml_in_place
+from WorkflowHub.apps.amplicon_flow.core.config_io import (
+    get_results_dir_config_key,
+    update_config_yaml_in_place,
+)
 from WorkflowHub.apps.amplicon_flow.core.discovery import (
     InputCatalog,
     discover_existing_sample_sheets,
@@ -489,8 +492,11 @@ def _render_launch_card(
             target_res_dir = (paths.results_dir / run_id).resolve()
             target_sheet_path = (paths.sample_sheets_dir / f"{run_id}.csv").resolve()
             write_sample_sheet(records, target_sheet_path)
+            results_key = get_results_dir_config_key()
+            legacy_results_key = "res_dir" if results_key == "results_dir" else "results_dir"
             update_config_yaml_in_place(
-                {"sample_sheet": str(target_sheet_path), "res_dir": str(target_res_dir)}
+                {"sample_sheet": str(target_sheet_path), results_key: str(target_res_dir)},
+                remove_keys={legacy_results_key},
             )
             return len(records), run_id, target_sheet_path, target_res_dir
 

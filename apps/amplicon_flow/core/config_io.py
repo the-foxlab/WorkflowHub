@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -13,8 +14,100 @@ import yaml
 from WorkflowHub.apps.amplicon_flow.core.paths import get_paths
 from WorkflowHub.common.io import write_text_atomic
 
-PATH_KEYS = {"sample_sheet", "res_dir"}
+PATH_KEYS = {"sample_sheet", "res_dir", "results_dir"}
+DUPLICATED_REGIONS_MAPQ_KEY = "mapping_min_mapq"
 _KEY_LINE_RE = re.compile(r"^([A-Za-z0-9_.-]+)\s*:\s*(.*)$")
+
+
+@dataclass(frozen=True)
+class MasterRegulatorSpec:
+    """High-level setting that synchronizes related parameters across multiple tools."""
+
+    id: str
+    label: str
+    description: str
+    value_type: str  # "int" or "float"
+    target_keys: tuple[str, ...]
+    cap_keys: tuple[str, ...] = ()
+    min_value: int | float = 0
+    max_value: int | float | None = None
+    step: int | float = 1
+
+
+MASTER_REGULATOR_SPECS: tuple[MasterRegulatorSpec, ...] = (
+    MasterRegulatorSpec(
+        id="base_quality",
+        label="Base Quality (Phred)",
+        description=(
+            "Sets minimum Phred base quality across fastp QC, iVar primer trimming, "
+            "iVar consensus, iVar variant calling, and BAMdash coverage "
+            "(leaves samtools mpileup -Q unchanged)."
+        ),
+        value_type="int",
+        target_keys=(
+            "fastp_min_base_quality",
+            "ivar_trim_min_base_quality",
+            "consensus_min_base_quality",
+            "ivar_variants_min_base_quality",
+            "bamdash_min_base_quality",
+        ),
+        min_value=0,
+        max_value=93,
+        step=1,
+    ),
+    MasterRegulatorSpec(
+        id="min_depth",
+        label="Minimum Depth",
+        description=(
+            "Sets minimum read depth / coverage threshold across iVar consensus, "
+            "LoFreq variant filtering, BAMdash coverage recovery, and ResPro."
+        ),
+        value_type="int",
+        target_keys=(
+            "consensus_min_depth",
+            "variant_filter_min_depth",
+            "bamdash_min_coverage_threshold",
+            "respro_min_depth",
+        ),
+        min_value=0,
+        max_value=None,
+        step=1,
+    ),
+    MasterRegulatorSpec(
+        id="variant_min_af",
+        label="Variant Min Freq",
+        description=(
+            "Sets minimum variant allele frequency (0–1) for LoFreq variant filtering "
+            "and ResPro. If set lower than ivar_variants_min_allele_frequency, "
+            "also lowers iVar's caller threshold so variants are not dropped upstream."
+        ),
+        value_type="float",
+        target_keys=(
+            "variant_filter_min_allele_frequency",
+            "respro_min_allele_frequency",
+        ),
+        cap_keys=("ivar_variants_min_allele_frequency",),
+        min_value=0.0,
+        max_value=1.0,
+        step=0.01,
+    ),
+    MasterRegulatorSpec(
+        id="consensus_cutoff",
+        label="Consensus Cutoffs",
+        description=(
+            "Sets minimum allele frequency (-t) and insertion frequency (-c) "
+            "thresholds (0–1) for iVar consensus calling."
+        ),
+        value_type="float",
+        target_keys=(
+            "consensus_min_allele_frequency",
+            "consensus_min_insertion_frequency",
+        ),
+        min_value=0.0,
+        max_value=1.0,
+        step=0.05,
+    ),
+)
 
 
 @dataclass(frozen=True)
@@ -226,13 +319,149 @@ def update_config_yaml_in_place(
     write_text_atomic(target, "".join(new_lines))
 
 
+def get_results_dir_config_key(workflow_defaults: dict[str, Any] | None = None) -> str:
+    """Return the workflow config key used for the output directory ('results_dir' or legacy 'res_dir')."""
+    defaults = workflow_defaults if workflow_defaults is not None else read_config_yaml(get_paths().workflow_config)
+    if "results_dir" in defaults:
+        return "results_dir"
+    if "res_dir" in defaults:
+        return "res_dir"
+    return "results_dir"
+
+
+def _coerce_regulator_value(spec: MasterRegulatorSpec, raw: Any) -> int | float:
+    val: int | float = int(round(float(raw))) if spec.value_type == "int" else float(raw)
+    if val < spec.min_value:
+        val = spec.min_value
+    if spec.max_value is not None and val > spec.max_value:
+        val = spec.max_value
+    return int(val) if spec.value_type == "int" else round(float(val), 6)
+
+
+def _values_equal(spec: MasterRegulatorSpec, a: int | float, b: int | float) -> bool:
+    if spec.value_type == "int":
+        return int(a) == int(b)
+    return math.isclose(float(a), float(b), rel_tol=0.0, abs_tol=1e-9)
+
+
+def resolve_master_regulators(workflow_defaults: dict[str, Any]) -> list[MasterRegulatorSpec]:
+    """Return master regulators filtered to keys present in the workflow's base config.yaml."""
+    resolved: list[MasterRegulatorSpec] = []
+    for spec in MASTER_REGULATOR_SPECS:
+        targets = tuple(k for k in spec.target_keys if k in workflow_defaults)
+        if not targets:
+            continue
+        caps = tuple(k for k in spec.cap_keys if k in workflow_defaults)
+        resolved.append(
+            MasterRegulatorSpec(
+                id=spec.id,
+                label=spec.label,
+                description=spec.description,
+                value_type=spec.value_type,
+                target_keys=targets,
+                cap_keys=caps,
+                min_value=spec.min_value,
+                max_value=spec.max_value,
+                step=spec.step,
+            )
+        )
+    return resolved
+
+
+def summarize_regulator_state(
+    spec: MasterRegulatorSpec,
+    effective_config: dict[str, Any],
+) -> dict[str, Any]:
+    """Inspect whether all target parameters for a master regulator currently agree."""
+    values_by_key: dict[str, int | float] = {}
+    for key in spec.target_keys:
+        raw = effective_config.get(key)
+        if raw is None:
+            continue
+        try:
+            values_by_key[key] = _coerce_regulator_value(spec, raw)
+        except (TypeError, ValueError):
+            continue
+
+    ordered_vals = list(values_by_key.values())
+    distinct: list[int | float] = []
+    for v in ordered_vals:
+        if not any(_values_equal(spec, v, existing) for existing in distinct):
+            distinct.append(v)
+    distinct.sort()
+
+    representative = ordered_vals[0] if ordered_vals else spec.min_value
+    targets_synced = len(distinct) <= 1
+
+    cap_exceeded: list[str] = []
+    for cap_key in spec.cap_keys:
+        raw_cap = effective_config.get(cap_key)
+        if raw_cap is None:
+            continue
+        try:
+            cap_val = _coerce_regulator_value(spec, raw_cap)
+        except (TypeError, ValueError):
+            continue
+        if float(cap_val) > float(representative) + 1e-9:
+            cap_exceeded.append(cap_key)
+
+    return {
+        "is_synced": targets_synced and not cap_exceeded,
+        "targets_synced": targets_synced,
+        "value": representative,
+        "distinct_values": distinct,
+        "values_by_key": values_by_key,
+        "cap_exceeded": cap_exceeded,
+    }
+
+
+def build_master_regulator_updates(
+    spec: MasterRegulatorSpec,
+    new_value: int | float,
+    effective_config: dict[str, Any],
+) -> dict[str, int | float]:
+    """Compute config.yaml key updates for applying a master regulator value."""
+    coerced = _coerce_regulator_value(spec, new_value)
+    updates: dict[str, int | float] = {key: coerced for key in spec.target_keys}
+
+    for cap_key in spec.cap_keys:
+        raw_cap = effective_config.get(cap_key)
+        if raw_cap is None:
+            continue
+        try:
+            cap_val = _coerce_regulator_value(spec, raw_cap)
+        except (TypeError, ValueError):
+            continue
+        if float(cap_val) > float(coerced) + 1e-9:
+            updates[cap_key] = coerced
+
+    return updates
+
+
+def build_duplicated_regions_update(
+    expect_duplicated: bool,
+    workflow_defaults: dict[str, Any],
+) -> dict[str, int]:
+    """Return the mapping_min_mapq update for the duplicated-regions toggle."""
+    if DUPLICATED_REGIONS_MAPQ_KEY not in workflow_defaults:
+        return {}
+    if expect_duplicated:
+        return {DUPLICATED_REGIONS_MAPQ_KEY: 0}
+    default_val = workflow_defaults.get(DUPLICATED_REGIONS_MAPQ_KEY, 15)
+    try:
+        restored = int(default_val)
+    except (TypeError, ValueError):
+        restored = 15
+    return {DUPLICATED_REGIONS_MAPQ_KEY: restored if restored > 0 else 15}
+
+
 def sync_config_with_workflow_defaults(
     config_path: Path | None = None,
     workflow_config_path: Path | None = None,
     reset_all: bool = False,
     prune_removed: bool = False,
 ) -> dict[str, int]:
-    """Sync active config.yaml with workflow defaults while preserving sample_sheet and res_dir."""
+    """Sync active config.yaml with workflow defaults while preserving path keys."""
     paths = get_paths()
     target = config_path or paths.config_file
     wf_path = workflow_config_path or paths.workflow_config
@@ -249,6 +478,15 @@ def sync_config_with_workflow_defaults(
         else dict(diff["missing_in_active"])
     )
     remove_keys = set(diff["only_in_active"].keys()) if (prune_removed or reset_all) else set()
+
+    # Migrate results directory key name (res_dir <-> results_dir) while keeping its value.
+    results_key = get_results_dir_config_key(wf_defaults)
+    legacy_results_key = "res_dir" if results_key == "results_dir" else "results_dir"
+    if results_key not in active and legacy_results_key in active:
+        updates[results_key] = active[legacy_results_key]
+    if (prune_removed or reset_all) and legacy_results_key in active and legacy_results_key not in wf_defaults:
+        remove_keys.add(legacy_results_key)
+
     if updates or remove_keys:
         update_config_yaml_in_place(updates, config_path=target, remove_keys=remove_keys)
     return {"updated": len(updates), "removed": len(remove_keys)}
