@@ -69,6 +69,14 @@ class TestVirHeatCore(unittest.TestCase):
             assert matched is not None
             self.assertEqual(matched.length, 1619)
 
+            # Historical sample sheets pointing to a moved reference dir fall back to ref_dir by filename
+            (ui_runs / run_dir.name / "sample_sheet.csv").write_text(
+                "sample,reference_fasta,respro_db,bed,r1,r2\nS2,/old/input/reference/HSV1_UL23.fasta,,,,\n",
+                encoding="utf-8",
+            )
+            vcfs_fallback = discover_run_vcfs(run_dir, ui_runs_dir=ui_runs, ref_dir=root)
+            self.assertTrue(vcfs_fallback[1].matches_contig("HSV_1_UL23"))
+
     def test_uploaded_vcf_and_gff3_parsing(self) -> None:
         summary = summarize_vcf_bytes("day_0.vcf", _SAMPLE_VCF.encode("utf-8"))
         self.assertEqual(summary.sample, "day_0")

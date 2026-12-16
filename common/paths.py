@@ -96,7 +96,7 @@ def build_workspace_paths(
     ref_dir = resolve_opt(
         _pick(args.ref_dir, "CVG_REF_DIR", "ref_dir"),
         workspace_root,
-        input_dir / "reference",
+        input_dir / "amplicon_flow" / "fasta_references",
     )
     results_dir = resolve_opt(
         _pick(args.results_dir, "CVG_RESULTS_DIR", "results_dir"),

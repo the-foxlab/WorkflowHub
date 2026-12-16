@@ -178,7 +178,7 @@ def _render_run_folder_inputs() -> tuple[list[VcfInput], str, str]:
         st.info("Select an existing run folder or enter a valid local directory path.")
         return [], "", "virHEAT_plot"
 
-    vcfs = discover_run_vcfs(run_dir, ui_runs_dir=ws.ui_runs_dir)
+    vcfs = discover_run_vcfs(run_dir, ui_runs_dir=ws.ui_runs_dir, ref_dir=ws.ref_dir)
     if not vcfs:
         st.warning(f"No `.vcf` files found in `{ws.display_rel(run_dir)}`.")
         return [], "", default_plot_stem

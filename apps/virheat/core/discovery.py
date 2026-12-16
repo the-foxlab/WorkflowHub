@@ -114,7 +114,11 @@ def summarize_vcf_bytes(filename: str, content: bytes) -> VcfSummary:
     )
 
 
-def _sample_sheet_contigs(run_dir: Path, ui_runs_dir: Path | None) -> dict[str, tuple[str, ...]]:
+def _sample_sheet_contigs(
+    run_dir: Path,
+    ui_runs_dir: Path | None,
+    ref_dir: Path | None = None,
+) -> dict[str, tuple[str, ...]]:
     """Read optional .runs/<run_id>/sample_sheet.csv to map 0-variant samples to reference contigs."""
     if ui_runs_dir is None:
         return {}
@@ -131,6 +135,10 @@ def _sample_sheet_contigs(run_dir: Path, ui_runs_dir: Path | None) -> dict[str, 
                 if not sample or not fasta_str:
                     continue
                 fasta_path = Path(fasta_str)
+                if not fasta_path.is_file() and ref_dir is not None:
+                    fallback = ref_dir / fasta_path.name
+                    if fallback.is_file():
+                        fasta_path = fallback
                 if fasta_path.is_file():
                     try:
                         mapping[sample] = tuple(read_fasta_names(fasta_path))
@@ -141,12 +149,16 @@ def _sample_sheet_contigs(run_dir: Path, ui_runs_dir: Path | None) -> dict[str, 
     return mapping
 
 
-def discover_run_vcfs(run_dir: Path, ui_runs_dir: Path | None = None) -> list[VcfSummary]:
+def discover_run_vcfs(
+    run_dir: Path,
+    ui_runs_dir: Path | None = None,
+    ref_dir: Path | None = None,
+) -> list[VcfSummary]:
     """Discover VCFs in either a nested AmpliconFlow run folder or a flat VCF folder."""
     if not run_dir.is_dir():
         return []
 
-    sheet_contigs = _sample_sheet_contigs(run_dir, ui_runs_dir)
+    sheet_contigs = _sample_sheet_contigs(run_dir, ui_runs_dir, ref_dir=ref_dir)
     vcfs: list[VcfSummary] = []
 
     # Flat VCFs directly inside run_dir

@@ -53,6 +53,14 @@ class TestPaths(unittest.TestCase):
                 paths_default.workflow_config,
                 root.resolve() / "pipelines" / "AmpliconFlow" / "config" / "config.yaml",
             )
+            amplicon_in = root.resolve() / "input" / "amplicon_flow"
+            self.assertEqual(paths_default.input_dir, amplicon_in)
+            self.assertEqual(paths_default.bed_dir, amplicon_in / "bed_files")
+            self.assertEqual(paths_default.ref_dir, amplicon_in / "fasta_references")
+            self.assertEqual(paths_default.config_file, amplicon_in / "config.yaml")
+            self.assertEqual(paths_default.fastq_dir, amplicon_in / "fastq_files")
+            self.assertEqual(paths_default.respro_dir, amplicon_in / "respro_databases")
+            self.assertEqual(paths_default.sample_sheets_dir, amplicon_in / "sample_sheets")
 
             # Legacy CVG_Amplicon_Flow flat layout fallback
             legacy_sf = root / "pipelines" / "CVG_Amplicon_Flow" / "Snakefile"

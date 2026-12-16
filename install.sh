@@ -99,12 +99,11 @@ echo "==> Installing FoxLab WorkflowHub workspace in: ${TARGET_DIR}"
 # 1. Create workspace directory structure (no overwrite)
 DIRS=(
   "pipelines"
-  "input/fastq"
-  "input/reference"
-  "input/bed"
-  "input/respro_db"
-  "input/sample_sheets/amplicon_flow"
-  "input/configs/amplicon_flow"
+  "input/amplicon_flow/fastq_files"
+  "input/amplicon_flow/fasta_references"
+  "input/amplicon_flow/bed_files"
+  "input/amplicon_flow/respro_databases"
+  "input/amplicon_flow/sample_sheets"
   "results/amplicon_flow"
 )
 
@@ -134,16 +133,16 @@ else
 fi
 
 # 3. Seed active config.yaml from workflow default if not already present (no overwrite)
-ACTIVE_CFG="${TARGET_DIR}/input/configs/amplicon_flow/config.yaml"
+ACTIVE_CFG="${TARGET_DIR}/input/amplicon_flow/config.yaml"
 DEFAULT_CFG="${PIPELINE_DIR}/config/config.yaml"
 if [[ ! -f "${DEFAULT_CFG}" && -f "${PIPELINE_DIR}/config.yaml" ]]; then
   DEFAULT_CFG="${PIPELINE_DIR}/config.yaml"
 fi
 if [[ -f "${ACTIVE_CFG}" ]]; then
-  echo "  [skip]   Active config exists (not overwritten): input/configs/amplicon_flow/config.yaml"
+  echo "  [skip]   Active config exists (not overwritten): input/amplicon_flow/config.yaml"
 elif [[ -f "${DEFAULT_CFG}" ]]; then
   cp -n "${DEFAULT_CFG}" "${ACTIVE_CFG}"
-  echo "  [create] Seeded initial config: input/configs/amplicon_flow/config.yaml"
+  echo "  [create] Seeded initial config: input/amplicon_flow/config.yaml"
 else
   echo "  [info]   No default workflow config.yaml found yet; skipping initial config seed"
 fi

@@ -127,13 +127,14 @@ def build_project_paths(
         base.workspace_root,
         _default_snakefile(base.workspace_root),
     )
+    amplicon_input_dir = base.input_dir / "amplicon_flow"
     defaults: dict[str, Path] = {
         "workflow_config": _default_workflow_config(snakefile),
-        "fastq_dir": base.input_dir / "fastq",
-        "bed_dir": base.input_dir / "bed",
-        "respro_dir": base.input_dir / "respro_db",
-        "sample_sheets_dir": base.input_dir / "sample_sheets" / "amplicon_flow",
-        "config_file": base.input_dir / "configs" / "amplicon_flow" / "config.yaml",
+        "fastq_dir": amplicon_input_dir / "fastq_files",
+        "bed_dir": amplicon_input_dir / "bed_files",
+        "respro_dir": amplicon_input_dir / "respro_databases",
+        "sample_sheets_dir": amplicon_input_dir / "sample_sheets",
+        "config_file": amplicon_input_dir / "config.yaml",
     }
     resolved = {
         key: resolve_opt(raw_opts[key], base.workspace_root, default_path)
@@ -156,7 +157,7 @@ def build_project_paths(
     return ProjectPaths(
         workspace_root=base.workspace_root,
         snakefile=snakefile,
-        input_dir=base.input_dir,
+        input_dir=amplicon_input_dir,
         ref_dir=base.ref_dir,
         results_dir=base.results_dir,
         ui_static_link=UI_DIR / "static",
